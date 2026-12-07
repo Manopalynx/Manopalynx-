@@ -411,7 +411,10 @@ async function notifyOnce(browser) {
     const inp = await page.$('#notesList [data-cbat="cb0"]');
     if (!inp) fails.push('fixture: no callback field on the notes card');
     else {
-      await inp.fill('2099-01-02T10:00'); await inp.dispatchEvent('change'); await page.waitForTimeout(300);
+      // change, then click away: the blur is where it is confirmed (and where it used to ask)
+      await inp.fill('2099-01-02T10:00'); await inp.dispatchEvent('change'); await page.click('h1'); await page.waitForTimeout(300);
+      const t = ((await page.textContent('#toast')) || '').trim();
+      if (!/^Callback set for/.test(t)) fails.push(`fixture: the blur path did not run (toast "${t}")`);
       await touched('setting a callback');
     }
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('uplift-ledger-v3')).entries[0]);
