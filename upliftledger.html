@@ -247,11 +247,10 @@
       <span class="mono" style="font-size:10px;color:var(--brass);letter-spacing:.1em">BREAK</span>
       <span class="mono" id="breakLeft" style="font-size:15px;font-weight:600;color:var(--text);min-width:76px">1:30:00</span>
       <span class="mono" id="breakState" style="font-size:11px;color:var(--muted);flex:1;min-width:90px"></span>
-      <span id="breakEdit" style="display:none;align-items:center;gap:6px">
-        <input id="breakAllowIn" aria-label="Break allowance for the day, h:mm" placeholder="1:30" style="width:62px;padding:4px 8px;font-size:12px">
-        <button type="button" class="pchip" id="breakAllowSave">Set</button>
+      <span id="breakPresets" style="display:flex;gap:4px" title="Today's break allowance">
+        <button type="button" class="pchip" data-allow="90">1:30</button>
+        <button type="button" class="pchip" data-allow="75">1:15</button>
       </span>
-      <button type="button" class="pchip" id="breakChange" title="Change the day's break allowance">change</button>
       <button type="button" class="pchip" id="breakToggle" style="min-width:86px">&#9654; Start</button>
     </div>
   </div>
@@ -522,7 +521,7 @@
 (function(){
   // The one place the version lives. Bump it with every change; the header reads it,
   // and test/interaction.mjs fails if the screen and this line disagree.
-  var LEDGER_VERSION = '8.9';
+  var LEDGER_VERSION = '9.0';
   document.getElementById('ledgerVersion').textContent = 'v' + LEDGER_VERSION;
   var STORE_KEY = 'uplift-ledger-v3';
   var entries = [], targets = {}, editId = null;
@@ -1668,6 +1667,9 @@
                             : (st.since ? 'left \u00b7 on break' : 'left today');
     stEl.style.color = over ? 'var(--down)' : 'var(--muted)';
     tg.innerHTML = st.since ? '&#10074;&#10074; Back' : '&#9654; Start';
+    document.querySelectorAll('#breakPresets [data-allow]').forEach(function(b){
+      b.classList.toggle('active', +b.getAttribute('data-allow')*60000 === st.allowMs);
+    });
     tg.classList.toggle('active', !!st.since);
     // the two notices, once a day each, and only while a break is running
     if(st.since && !over && left<=BREAK_WARN_MS && !st.warned){
@@ -1684,13 +1686,6 @@
     else { st.since = now; requestNotifyPermission(); }
     breakSave(st); renderBreak();
   }
-  function parseHM(v){
-    var m = String(v).trim().match(/^(\d{1,2})(?::([0-5]\d))?$/);
-    if(!m) return null;
-    var ms = (+m[1]*60 + (m[2]?+m[2]:0))*60000;
-    return ms>0 && ms<=12*3600000 ? ms : null;
-  }
-
   // ---------- one day's figures ----------
   // Household (every line's after minus before, downgrades included), calls (distinct
   // calls, no-sales and internal included) and calls with a sale. The today strip and
@@ -2509,28 +2504,19 @@
   document.getElementById('togCb').addEventListener('click', function(){ setCb(!cbOn); });
   (function(){
     document.getElementById('breakToggle').addEventListener('click', breakToggle);
-    var ed = document.getElementById('breakEdit'), inp = document.getElementById('breakAllowIn'),
-        ch = document.getElementById('breakChange');
-    ch.addEventListener('click', function(){
-      var open = ed.style.display!=='none';
-      ed.style.display = open ? 'none' : 'flex';
-      if(!open){ var a = breakLoad().allowMs/60000; inp.value = Math.floor(a/60)+':'+String(a%60).padStart(2,'0'); inp.focus(); inp.select(); }
-    });
-    function saveAllow(){
-      var ms = parseHM(inp.value);
-      if(ms==null){ toast('Allowance as h:mm, e.g. 1:30'); return; }
-      var st = breakLoad(); st.allowMs = ms;
-      // a new allowance re-arms the notices if it puts you back inside it
+    // Every day is a 1:30 or a 1:15 day (Sam). The choice is today's allowance and is
+    // kept for following days until changed, so a run of the same days needs no tap.
+    document.getElementById('breakPresets').addEventListener('click', function(ev){
+      var b = ev.target.closest('[data-allow]'); if(!b) return;
+      var ms = +b.getAttribute('data-allow')*60000;
+      var st = breakLoad(); if(st.allowMs===ms) return;
+      st.allowMs = ms;
+      // a new allowance re-arms the notices if it puts you back inside them
       var left = ms - breakUsed(st, Date.now());
       if(left > BREAK_WARN_MS) st.warned = false;
       if(left > 0) st.overNotified = false;
-      breakSave(st); ed.style.display = 'none'; renderBreak();
-      toast('Break allowance set to '+fmtHMS(ms).replace(/:00$/,''));
-    }
-    document.getElementById('breakAllowSave').addEventListener('click', saveAllow);
-    inp.addEventListener('keydown', function(ev){
-      if(ev.key==='Enter'){ ev.preventDefault(); saveAllow(); }
-      else if(ev.key==='Escape'){ ev.preventDefault(); ev.stopPropagation(); ed.style.display='none'; }
+      breakSave(st); renderBreak();
+      toast('Break allowance today: '+b.textContent);
     });
     renderBreak();
     // only this row is redrawn each second; nothing else on the page moves

@@ -778,16 +778,27 @@ await breakCheck('break: a new day starts full, keeps a changed allowance, drops
     const r = await read();
     return r.left === '2:00:00' && /Start/.test(r.btn) ? [] : [`next morning: ${JSON.stringify(r)}`];
   });
-await breakCheck('break: the allowance can be changed, and a bad value is refused', null, async (page, read) => {
+await breakCheck('break: 1:30 and 1:15 presets, switched mid-break', null, async (page, read) => {
   const f = [];
-  await page.click('#breakChange'); await page.fill('#breakAllowIn', 'abc'); await page.click('#breakAllowSave');
-  if ((await read()).left !== '1:30:00') f.push('a bad value changed it');
-  await page.fill('#breakAllowIn', '1:45'); await page.click('#breakAllowSave'); await page.clock.runFor(1100);
-  if ((await read()).left !== '1:45:00') f.push(`after 1:45: ${(await read()).left}`);
+  const active = () => page.$$eval('#breakPresets .active', b => b.map(x => x.textContent));
+  if (JSON.stringify(await active()) !== '["1:30"]') f.push(`fresh: active ${JSON.stringify(await active())}`);
+  await page.click('#breakToggle'); await page.clock.runFor(10 * MIN);
+  await page.click('#breakPresets [data-allow="75"]'); await page.clock.runFor(1000);
+  // 75 allowed, 10 (and a second) spent
+  const r = await read();
+  if (!near(r.left, '1:05:00') || !/on break/.test(r.state)) f.push(`switched to 1:15 mid-break: ${JSON.stringify(r)}`);
+  if (JSON.stringify(await active()) !== '["1:15"]') f.push(`after 1:15: active ${JSON.stringify(await active())}`);
   const st = await page.evaluate(() => JSON.parse(localStorage.getItem('uplift-ledger-break')));
-  if (st.allowMs !== 105 * 60000) f.push(`stored ${st.allowMs}`);
+  if (st.allowMs !== 75 * MIN) f.push(`stored ${st.allowMs}`);
   return f;
 });
+await breakCheck('break: a 1:15 day is followed by a 1:15 morning',
+  t => localStorage.setItem('uplift-ledger-break', JSON.stringify({ day: '2026-11-17', allowMs: 75*60000, usedMs: 75*60000, since: null })),
+  async (page, read) => {
+    const r = await read();
+    const act = await page.$$eval('#breakPresets .active', b => b.map(x => x.textContent));
+    return near(r.left, '1:15:00') && JSON.stringify(act) === '["1:15"]' ? [] : [`next morning: ${JSON.stringify(r)} active ${JSON.stringify(act)}`];
+  });
 
 // v8.9: every colour is named once in :root and used by name, so a colour setting can
 // recolour the whole page. Outside :root, only the chart may write a colour out by hand
