@@ -565,7 +565,7 @@
 (function(){
   // The one place the version lives. Bump it with every change; the header reads it,
   // and test/interaction.mjs fails if the screen and this line disagree.
-  var LEDGER_VERSION = '10.0';
+  var LEDGER_VERSION = '10.1';
   document.getElementById('ledgerVersion').textContent = 'v' + LEDGER_VERSION;
   var STORE_KEY = 'uplift-ledger-v3';
   var entries = [], targets = {}, editId = null;
@@ -1185,7 +1185,8 @@
     return t;
   }
 
-  // Compute the headline metrics for any month — used for the "last month" comparison.
+  // Compute the headline metrics for any month — the Targets card, its "last month"
+  // comparison and the summary's Targets block all read these, so they cannot disagree.
   function monthMetrics(mk){
     var me = entries.filter(function(e){ return monthKey(e.date)===mk; });
     var total=0, sumB=0, sumA=0, sgN=0, cnt={};
@@ -1214,8 +1215,70 @@
       broadband: calls ? (cnt['Broadband']||0)/calls*100 : null,
       easy: calls ? em/calls*100 : null,
       sgEligible: sgEligible,
-      sg: sgEligible ? sgN/sgEligible*100 : null
+      sg: sgEligible ? sgN/sgEligible*100 : null,
+      sumA: sumA, sumB: sumB, bbN: cnt['Broadband']||0, em: em, sgN: sgN
     };
+  }
+  // The four percentage targets for a month: what was reached, the target, whether it is
+  // met, and the line under each bar ("3 more needed (7 of 41 calls)"). The card and the
+  // summary (v10.1) both read this; neither works a figure out for itself.
+  function monthTargets(mk){
+    var m = monthMetrics(mk);
+    var mT = {uplift:DEF_T.uplift, broadband:DEF_T.broadband, easy:DEF_T.easy, sg:DEF_T.sg};
+    var ovT = pctT[mk]||{};
+    Object.keys(ovT).forEach(function(k){ mT[k]=ovT[k]; });
+    var totalCalls = m.calls;
+    // Scam Guard attaches to Device and SIM only, so its rate is measured against
+    // those lines, not against every call — matching how work scores it. Note this
+    // counts lines rather than calls: a family upgrade of three SIMs is three
+    // chances to attach SG, and should count as three.
+    var rows = [
+      {k:'uplift', label:'Household', actual: m.uplift},
+      {k:'broadband', label:'Broadband', actual: m.broadband, count: m.bbN},
+      {k:'easy', label:'Easy leads', actual: m.easy, count: m.em},
+      {k:'sg', label:'Scam Guard', actual: m.sg, count: m.sgN, base: m.sgEligible}
+    ];
+    rows.forEach(function(r){
+      var t = r.t = mT[r.k];
+      var met = r.met = r.actual!==null && r.actual>=t;
+      var needTxt = null;
+      if(r.k==='uplift'){
+        if(r.actual!==null){
+          var short = (t/100)*m.sumB - m.sumA;
+          needTxt = met ? 'target met' : gbp(short)+'/mo more';
+        }
+      } else if(r.k==='sg'){
+        // SG measures against Device + SIM lines, so the shortfall maths and the
+        // wording both use that base rather than total calls.
+        if(r.base > 0){
+          var sgNeeded = Math.ceil((t/100)*r.base);
+          var sgGap = sgNeeded - r.count;
+          if(sgGap>0){
+            needTxt = sgGap+' more needed ('+sgNeeded+' of '+r.base+' Device/SIM)';
+          } else {
+            var sgHead = Math.floor(r.count/(t/100)) - r.base;
+            needTxt = sgHead>0
+              ? sgHead+' more Device/SIM before below target'
+              : 'next Device/SIM drops below target';
+          }
+        } else {
+          needTxt = 'no Device or SIM sales yet';
+        }
+      } else if(totalCalls>0){
+        var needed = Math.ceil((t/100)*totalCalls);
+        var gap = needed - r.count;
+        if(gap>0){
+          needTxt = gap+' more needed ('+needed+' of '+totalCalls+' calls)';
+        } else {
+          var headroom = Math.floor(r.count/(t/100)) - totalCalls;
+          needTxt = headroom>0
+            ? headroom+' more call'+(headroom===1?'':'s')+' before below target'
+            : 'next call drops below target';
+        }
+      }
+      r.needTxt = needTxt;
+    });
+    return { rows: rows, calls: totalCalls };
   }
 
   // ---------- render ----------
@@ -1309,69 +1372,20 @@
       document.getElementById('mixLegend').innerHTML = leg;
     } else { mixCard.style.display='none'; }
 
-    // targets
-    var mT = {uplift:DEF_T.uplift, broadband:DEF_T.broadband, easy:DEF_T.easy, sg:DEF_T.sg};
-    var ovT = pctT[month]||{};
-    Object.keys(ovT).forEach(function(k){ mT[k]=ovT[k]; });
-    var bbN = cnt['Broadband']||0;
-    var totalCalls = callCount;
-    // Scam Guard attaches to Device and SIM only, so its rate is measured against
-    // those lines, not against every call — matching how work scores it. Note this
-    // counts lines rather than calls: a family upgrade of three SIMs is three
-    // chances to attach SG, and should count as three.
-    var sgBase = me.filter(sgCounts).length;
+    // targets — every figure from monthTargets, shared with the summary
+    var TG = monthTargets(month);
+    var totalCalls = TG.calls;
     // last-month comparison: only fair once this month has enough calls, since these
     // are ratios and swing wildly on low volume
     var MIN_CALLS_FOR_COMPARE = 10;
     var prevM = monthMetrics(shiftMonth(month,-1));
     var canCompare = totalCalls >= MIN_CALLS_FOR_COMPARE && prevM.calls > 0;
-    var tRows = [
-      {k:'uplift', label:'Household', actual: pct},
-      {k:'broadband', label:'Broadband', actual: totalCalls? bbN/totalCalls*100 : null, count: bbN},
-      {k:'easy', label:'Easy leads', actual: totalCalls? em/totalCalls*100 : null, count: em},
-      {k:'sg', label:'Scam Guard', actual: sgBase? sgN/sgBase*100 : null, count: sgN, base: sgBase}
-    ];
+    var tRows = TG.rows;
     var tHtml='';
     tRows.forEach(function(r){
-      var t = mT[r.k];
-      var met = r.actual!==null && r.actual>=t;
+      var t = r.t, met = r.met, needTxt = r.needTxt;
       var prog = r.actual===null?0:Math.max(0,Math.min(1,r.actual/t));
       var aTxt = r.actual===null?'\u2014':r.actual.toFixed(1)+'%';
-      var needTxt = null;
-      if(r.k==='uplift'){
-        if(pct!==null){
-          var short = (t/100)*sumB - sumA;
-          needTxt = met ? 'target met' : gbp(short)+'/mo more';
-        }
-      } else if(r.k==='sg'){
-        // SG measures against Device + SIM lines, so the shortfall maths and the
-        // wording both use that base rather than total calls.
-        if(r.base > 0){
-          var sgNeeded = Math.ceil((t/100)*r.base);
-          var sgGap = sgNeeded - r.count;
-          if(sgGap>0){
-            needTxt = sgGap+' more needed ('+sgNeeded+' of '+r.base+' Device/SIM)';
-          } else {
-            var sgHead = Math.floor(r.count/(t/100)) - r.base;
-            needTxt = sgHead>0
-              ? sgHead+' more Device/SIM before below target'
-              : 'next Device/SIM drops below target';
-          }
-        } else {
-          needTxt = 'no Device or SIM sales yet';
-        }
-      } else if(totalCalls>0){
-        var needed = Math.ceil((t/100)*totalCalls);
-        var gap = needed - r.count;
-        if(gap>0){
-          needTxt = gap+' more needed ('+needed+' of '+totalCalls+' calls)';
-        } else {
-          var headroom = Math.floor(r.count/(t/100)) - totalCalls;
-          needTxt = headroom>0
-            ? headroom+' more call'+(headroom===1?'':'s')+' before below target'
-            : 'next call drops below target';
-        }
-      }
       var valPart;
       if(editingT===r.k){
         valPart = '<input id="tInput" inputmode="decimal" value="'+t+'" style="width:70px;padding:3px 8px;font-size:12px"> '+
@@ -3461,6 +3475,15 @@
     var avgCallN=Object.keys(avgCallSet).length;
     L.push('Calls: '+callCount+' · Avg/call '+gbp(avgCallN? total/avgCallN : 0, true));
     if(callCount>0) L.push('Conversion: '+saleCallN+' of '+callCount+' ('+(Math.round(saleCallN/callCount*1000)/10)+'%)');
+    // 48 (v10.1): the percentage targets, read from the same place as the Targets card —
+    // what was reached against the target, a tick if met, the card's line if not
+    if(callCount>0){
+      L.push('Targets:');
+      monthTargets(month).rows.forEach(function(r){
+        L.push('  '+r.label+' '+(r.actual===null ? '\u2014' : r.actual.toFixed(1)+'%')+' / '+r.t+'%'+
+               (r.met ? ' \u2713' : (r.needTxt ? ' \u00b7 '+r.needTxt : '')));
+      });
+    }
     // product line, only the ones with a count
     var prodBits=[];
     // split internal calls out of the no-sale count, matching the Call mix on screen

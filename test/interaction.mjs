@@ -1384,6 +1384,62 @@ await feature(browser, 'View summary: when copying fails, the button says so ins
   return /^Couldn’t copy/.test(b) ? [] : [`button reads "${b}"`];
 });
 
+// 48 (v10.1): the summary carries the percentage targets, from the same function as the
+// Targets card. Worked by hand for the S-S month: 6 calls, no Broadband and no easy
+// leads, so 5.5% and 15% of 6 each need 1 (ceil 0.33, ceil 0.9); SG 2 of 4 = 50%.
+await feature(browser, 'summary targets: the hand-worked month, each line as worked', ssMonth, async page => {
+  const sum = String(await summaryOf(page));
+  const want = ['Targets:', '  Household 135.0% / 130% ✓', '  Broadband 0.0% / 5.5% · 1 more needed (1 of 6 calls)',
+                '  Easy leads 0.0% / 15% · 1 more needed (1 of 6 calls)', '  Scam Guard 50.0% / 40% ✓'];
+  const L = sum.split('\n'), at = L.indexOf('Targets:');
+  const f = [];
+  if (at < 0) return [`no Targets block in:\n${sum}`];
+  if (JSON.stringify(L.slice(at, at + 5)) !== JSON.stringify(want)) f.push(`block reads ${JSON.stringify(L.slice(at, at + 5))}`);
+  if (!L[at - 1].startsWith('Conversion:')) f.push(`block follows "${L[at - 1]}", not Conversion`);
+  return f;
+});
+// the differential: whatever the card on screen says, the summary says the same
+const cardVsSummary = async page => {
+  const card = await page.$$eval('#targetRows > div', ds => ds.map(d => ({
+    label: d.querySelector('span').textContent.trim().toLowerCase(),
+    head: d.querySelector('.mono').textContent.replace(/\s+/g, ' ').trim(),
+    need: (Array.from(d.querySelectorAll('div')).find(x => /text-align: ?right/.test(x.getAttribute('style') || '') && !/last month/.test(x.textContent)) || {}).textContent || '' })));
+  const sum = String(await summaryOf(page)).split('\n');
+  const f = [];
+  for (const c of card) {
+    const line = sum.find(l => l.trim().toLowerCase().startsWith(c.label + ' '));
+    if (!line) { f.push(`no summary line for ${c.label}`); continue; }
+    const [actual, tgt] = c.head.replace(/\s*✓/, '').split(/\s*\/\s*/);   // the card sets it '135.0%/130%'
+    if (!line.includes(`${actual} / ${tgt}`)) f.push(`${c.label}: card "${c.head}", summary "${line.trim()}"`);
+    const met = c.head.includes('✓');
+    if (met !== line.trim().endsWith('✓')) f.push(`${c.label}: met on the card ${met}, in the summary "${line.trim()}"`);
+    if (!met && c.need && !line.includes('· ' + c.need.trim())) f.push(`${c.label}: card says "${c.need.trim()}", summary "${line.trim()}"`);
+  }
+  if (card.length !== 4) f.push(`card has ${card.length} rows`);
+  return f;
+};
+await feature(browser, 'summary targets match the card on screen: a mixed month', ssMonth, cardVsSummary);
+await feature(browser, 'summary targets match the card on screen: everything missed', seed(`put({ entries: [
+  { id:'a', callId:'a', date:DS, product:'Device', before:50, after:40, loggedAt:1 },
+  ...Array.from({length:19}, (_,i) => ({ id:'n'+i, callId:'n'+i, date:DS, product:'No sale', before:0, after:0, loggedAt:1 })) ] })`), async page => {
+  const f = await cardVsSummary(page);
+  const sum = String(await summaryOf(page));
+  if ((sum.match(/✓/g) || []).length) f.push('a tick in a month that missed everything');
+  if (!sum.includes('  Household 80.0% / 130% · £25.00/mo more')) f.push('Household line (40 of 50 = 80%; 130% of 50 is 65, so £25 more)');
+  return f;
+});
+await feature(browser, 'summary targets: everything met reads four ticks', seed(`put({ entries: [
+  { id:'a', callId:'a', date:DS, product:'Device', before:10, after:40, sg:true, loggedAt:1 },
+  { id:'b', callId:'b', date:DS, product:'Broadband', before:0, after:30, loggedAt:1 } ], easyLeads: { [DS]: 2 } })`), async page => {
+  const f = await cardVsSummary(page);
+  const L = String(await summaryOf(page)).split('\n').filter(l => l.startsWith('  '));
+  if (L.length !== 4 || !L.every(l => l.endsWith(' ✓'))) f.push(`target lines: ${JSON.stringify(L)}`);
+  return f;
+});
+await feature(browser, 'summary targets: a month with easy leads but no calls has no Targets block', seed(`put({ easyLeads: { [DS]: 2 } })`), async page => {
+  const sum = String(await summaryOf(page));
+  return /Targets:/.test(sum) ? [`Targets block with no calls:\n${sum}`] : [];
+});
 {
   const name = 'the header shows the version the source declares';
   const src = (await import('fs')).readFileSync(fileURLToPath(LEDGER), 'utf8');
