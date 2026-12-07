@@ -979,6 +979,71 @@ await feature(browser, "a name set in settings: \"DAVE'S SALES DESK\", the summa
   await page.close();
 }
 
+// 42 (v9.5): the month's target. Seed: target £400, the month at +£380. Logging SIM
+// 10 → 40 (+£30) takes it to £410, across the line: the toast says so and the banner
+// shows, once. Banners are counted as they are added, since each removes itself.
+const hitSeed = seed(`put({ targets: { [DS.slice(0,7)]: 400 },
+  entries: [{ id:'h0', callId:'h0', date:DS, product:'Device', before:0, after:380, loggedAt:1 }] })`);
+async function logCall(page, product, before, after) {
+  await page.click(`#productChips [data-p="${product}"]`);
+  await page.fill('#fBefore', String(before)); await page.fill('#fAfter', String(after));
+  await page.click('#submitBtn'); await page.waitForTimeout(200);
+  return page.textContent('#toast');
+}
+const watchBanners = page => page.evaluate(() => { window.__banners = [];
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1 && /TARGET HIT|BROADBAND/.test(n.textContent)) window.__banners.push(n.textContent); })))
+    .observe(document.body, { childList: true }); });
+const banners = page => page.evaluate(() => window.__banners.slice());
+await feature(browser, 'target hit: crossing it celebrates once, and the toast says so', hitSeed, async page => {
+  const f = [];
+  await watchBanners(page);
+  const t1 = await logCall(page, 'SIM', 10, 40);
+  if (!/Monthly target hit/.test(t1)) f.push(`toast on crossing: "${t1}"`);
+  let b = await banners(page);
+  if (b.length !== 1 || !/TARGET HIT/.test(b[0])) f.push(`banners on crossing: ${JSON.stringify(b)}`);
+  const t2 = await logCall(page, 'SIM', 10, 20);
+  if (/target hit/i.test(t2)) f.push(`a second call above target celebrated again: "${t2}"`);
+  if ((await banners(page)).length !== 1) f.push('a second banner');
+  await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(200);
+  await watchBanners(page);
+  // drop back under (delete the two SIM calls: 420 → 380) and cross again: not twice a month
+  for (let i = 0; i < 2; i++) {
+    const fold = await page.$('#entryList [data-stack]:has-text("tap to expand")');
+    if (fold) { await fold.click(); await page.waitForTimeout(100); }
+    const del = await page.$('#entryList [data-act="del"]:not([data-id="h0"])');
+    if (!del) { f.push('fixture: no SIM call to delete'); return f; }
+    await del.click(); await page.waitForTimeout(150);
+  }
+  const under = await page.evaluate(() => JSON.parse(localStorage.getItem('uplift-ledger-v3')).entries.length);
+  if (under !== 1) f.push(`fixture: ${under} entries after deleting, expected 1`);
+  const t3 = await logCall(page, 'SIM', 10, 40);
+  if (/target hit/i.test(t3) || (await banners(page)).length) f.push(`crossed a second time after a reload and celebrated again: "${t3}"`);
+  return f;
+});
+await feature(browser, 'target hit: lowering the target under the total does not celebrate', hitSeed, async page => {
+  const f = [];
+  await watchBanners(page);
+  await page.click('#targetBtn'); await page.fill('#targetInput', '300'); await page.click('#targetSave'); await page.waitForTimeout(150);
+  const t = await logCall(page, 'SIM', 10, 20);
+  if (/target hit/i.test(t) || (await banners(page)).length) f.push(`celebrated after the target was lowered: "${t}"`);
+  return f;
+});
+await feature(browser, 'target hit: with animations off, the toast still says it', hitSeed, async page => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await watchBanners(page);
+  const t = await logCall(page, 'SIM', 10, 40);
+  const f = [];
+  if (!/Monthly target hit/.test(t)) f.push(`toast: "${t}"`);
+  if ((await banners(page)).length) f.push('a banner was shown with animations off');
+  return f;
+});
+await feature(browser, 'target hit on a Broadband sale: one banner carrying both', hitSeed, async page => {
+  await watchBanners(page);
+  await logCall(page, 'Broadband', 0, 30);
+  const b = await banners(page);
+  return b.length === 1 && /TARGET HIT/.test(b[0]) && /BROADBAND/.test(b[0]) ? [] : [`banners: ${JSON.stringify(b)}`];
+});
+
 console.log('\n— the version on screen —');
 {
   const name = 'the header shows the version the source declares';

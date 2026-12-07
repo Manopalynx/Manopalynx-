@@ -551,7 +551,7 @@
 (function(){
   // The one place the version lives. Bump it with every change; the header reads it,
   // and test/interaction.mjs fails if the screen and this line disagree.
-  var LEDGER_VERSION = '9.4';
+  var LEDGER_VERSION = '9.5';
   document.getElementById('ledgerVersion').textContent = 'v' + LEDGER_VERSION;
   var STORE_KEY = 'uplift-ledger-v3';
   var entries = [], targets = {}, editId = null;
@@ -566,6 +566,8 @@
   // log a call on it. Off, the typed target stands as before.
   var challenge = {};            // month key -> true
   var CHALLENGE_PER_DAY = 50;
+  // months whose target-hit moment has been celebrated, so it happens once a month
+  var targetHit = {};            // month key -> true
   var planned = {};
   var noTarget = {};  // months where the user dismissed the copy-target prompt
   var backupDismiss = null;  // {count, date} — where the backup nudge was last deferred
@@ -707,7 +709,8 @@
       noTarget: noTarget, backupDismiss: backupDismiss,
       theme: theme,
       userName: userName,
-      challenge: challenge
+      challenge: challenge,
+      targetHit: targetHit
     };
   }
   // ---------- payload validation ----------
@@ -775,6 +778,8 @@
     backupDismiss = isObj(d.backupDismiss) ? d.backupDismiss : null;
     // colours travel with a Backup; a file from before v9.1 has none and leaves them be
     if(isObj(d.theme)){ theme = cleanTheme(d.theme); applyTheme(); }
+    targetHit = {};
+    if(isObj(d.targetHit)) Object.keys(d.targetHit).forEach(function(k){ if(d.targetHit[k]===true) targetHit[k] = true; });
     challenge = {};
     if(isObj(d.challenge)) Object.keys(d.challenge).forEach(function(k){ if(d.challenge[k]===true) challenge[k] = true; });
     // likewise the name: a file from before v9.3 has none and leaves it be
@@ -1075,6 +1080,18 @@
       '<div style="font-size:34px;color:var(--brass);white-space:nowrap">\uD83C\uDF89 BROADBAND! \uD83C\uDF89</div>'+
       '<div style="font-size:24px;color:var(--good);margin-top:6px;white-space:nowrap">\uFF0B EASY '+count+'!</div>',
       1900);
+  }
+
+  // The month's target: the biggest moment, so it carries any other on the same call
+  // (Broadband, the 5th easy lead) as extra lines rather than fighting it for the screen.
+  // The toast saying so is sent by the caller and shows with or without animation.
+  function fireTarget(extra){
+    if(reducedMotion()) return;
+    dropConfetti(150);
+    showBanner('<div style="font-size:40px;color:var(--brass);white-space:nowrap">\uD83C\uDFAF TARGET HIT \uD83C\uDFAF</div>'+
+      '<div style="font-size:16px;color:var(--text);margin-top:6px;white-space:nowrap">monthly household target</div>'+
+      (extra||[]).map(function(x){ return '<div style="font-size:24px;color:'+x.c+';margin-top:6px;white-space:nowrap">'+x.t+'</div>'; }).join(''),
+      2600);
   }
 
   // ---------- chart ----------
@@ -2398,6 +2415,18 @@
     var w = workDays(mk), n = w.logged + w.marked;
     return gbp(CHALLENGE_PER_DAY).replace(/\.00$/,'') + ' \u00d7 ' + n + ' day' + (n===1?'':'s');
   }
+  function monthTotalOf(mk){
+    return entries.reduce(function(a,e){ return monthKey(e.date)===mk ? a+(e.after-e.before) : a; }, 0);
+  }
+  // True, once per month, when the call just saved took the month from below the target
+  // now in force to at or above it. Lowering the target, a restore, or a challenge
+  // target falling after a missed day never celebrate: nothing was earned just then.
+  function crossedTarget(mk, pre){
+    var t = targetFor(mk);
+    if(!t || targetHit[mk]) return false;
+    if(pre < t && monthTotalOf(mk) >= t){ targetHit[mk] = true; return true; }
+    return false;
+  }
   var MIN_WORKING_DAYS = 5; // hide projection until this many logged days (when no shifts marked)
   function renderPaceAndCalendar(monthTotal, target){
     var parts = month.split('-');
@@ -2822,6 +2851,7 @@
     }
     // a new call is a fresh context — drop any held notes order
     releaseNoteOrder();
+    var preTot = monthTotalOf(monthKey(f.date));
     if(editId){
       var eit = formItem();
       if(!eit){ toast('Enter both amounts'); return; }
@@ -2840,7 +2870,10 @@
         var newRows = extras.map(function(it,i){ return Object.assign({id:uid()+'-x'+i, callId:cId, date:f.date, note:'', internal:false, loggedAt:Date.now()}, it); });
         entries.splice(idx+1, 0, ...newRows);
       }
-      toast(addedUnits ? ('Call updated \u00b7 '+addedUnits+' item'+(addedUnits===1?'':'s')+' added') : 'Call updated');
+      var hitE = crossedTarget(monthKey(f.date), preTot);
+      toast((addedUnits ? ('Call updated \u00b7 '+addedUnits+' item'+(addedUnits===1?'':'s')+' added') : 'Call updated') +
+            (hitE ? ' \u00b7 \uD83C\uDFAF Monthly target hit' : ''));
+      if(hitE) fireTarget([]);
       month = monthKey(f.date); pending=[]; clearForm(true); renderPending(); saveData(); renderKeepingAnchor(document.getElementById('logCard')); return;
     }
     var cur = formItem();
@@ -2882,10 +2915,18 @@
     }
     var baseMsg = items.length>1 ? ('Logged '+items.length+' sales \u00b7 '+gbp(callTotal,true)+'/mo')
                                  : (callTotal>0?'Logged '+gbp(callTotal,true)+'/mo':'Call logged');
-    toast(baseMsg + (gotLead ? ' \u00b7 +1 easy lead' : ''));
-    // one celebration per call: the double takes precedence over either on its own
+    var hitT = crossedTarget(monthKey(f.date), preTot);
+    toast(baseMsg + (gotLead ? ' \u00b7 +1 easy lead' : '') + (hitT ? ' \u00b7 \uD83C\uDFAF Monthly target hit' : ''));
+    // one celebration per call: the target carries the others; the double takes
+    // precedence over either on its own
     var isBB = items.some(function(it){return it.product==='Broadband';});
-    if(isBB && hitFive) fireDouble(easy[f.date]);
+    if(hitT){
+      var extra = [];
+      if(isBB) extra.push({ t: '\uD83C\uDF89 BROADBAND!', c: 'var(--brass)' });
+      if(hitFive) extra.push({ t: '\uFF0B EASY '+easy[f.date]+'!', c: 'var(--good)' });
+      fireTarget(extra);
+    }
+    else if(isBB && hitFive) fireDouble(easy[f.date]);
     else if(hitFive) fireEasyFive(easy[f.date]);
     else if(isBB) fireCelebration();
     month = monthKey(f.date); pending=[]; clearForm(true); renderPending();
