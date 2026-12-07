@@ -358,7 +358,11 @@
     <div>
       <div class="target-row">
         <span class="lbl">Target</span>
-        <span id="targetEdit"><button id="targetBtn">set a target</button></span>
+        <span style="display:flex;align-items:center;gap:10px">
+          <button type="button" id="challengeBtn" class="pchip" style="font-size:11px;padding:3px 9px;text-decoration:none" title="£50 for every day logged or marked on the calendar">£50/day</button>
+          <span id="targetEdit"><button id="targetBtn">set a target</button></span>
+          <span id="challengeTarget" class="mono" style="display:none;font-size:12px;color:var(--brass)"></span>
+        </span>
       </div>
       <div id="copyTargetRow" style="display:none;margin-top:6px;justify-content:flex-end;gap:6px;align-items:center">
         <button id="copyTargetBtn" class="chip brass" style="font-size:11px;padding:4px 10px"></button>
@@ -547,7 +551,7 @@
 (function(){
   // The one place the version lives. Bump it with every change; the header reads it,
   // and test/interaction.mjs fails if the screen and this line disagree.
-  var LEDGER_VERSION = '9.3';
+  var LEDGER_VERSION = '9.4';
   document.getElementById('ledgerVersion').textContent = 'v' + LEDGER_VERSION;
   var STORE_KEY = 'uplift-ledger-v3';
   var entries = [], targets = {}, editId = null;
@@ -556,6 +560,12 @@
   var openStacks = {};
   function callIdOf(e){ return e.callId || e.id; }
   var pctT = {};
+  // £50-a-day challenge, per month (Sam): when on, the month's target is £50 for every
+  // working day - days already logged plus future days marked on the calendar. A day you
+  // marked but did not work drops out once it passes; a day you worked counts once you
+  // log a call on it. Off, the typed target stands as before.
+  var challenge = {};            // month key -> true
+  var CHALLENGE_PER_DAY = 50;
   var planned = {};
   var noTarget = {};  // months where the user dismissed the copy-target prompt
   var backupDismiss = null;  // {count, date} — where the backup nudge was last deferred
@@ -696,7 +706,8 @@
       pctTargets: pctT, lastBackup: lastBackup, planned: planned,
       noTarget: noTarget, backupDismiss: backupDismiss,
       theme: theme,
-      userName: userName
+      userName: userName,
+      challenge: challenge
     };
   }
   // ---------- payload validation ----------
@@ -764,6 +775,8 @@
     backupDismiss = isObj(d.backupDismiss) ? d.backupDismiss : null;
     // colours travel with a Backup; a file from before v9.1 has none and leaves them be
     if(isObj(d.theme)){ theme = cleanTheme(d.theme); applyTheme(); }
+    challenge = {};
+    if(isObj(d.challenge)) Object.keys(d.challenge).forEach(function(k){ if(d.challenge[k]===true) challenge[k] = true; });
     // likewise the name: a file from before v9.3 has none and leaves it be
     if(typeof d.userName==='string'){ userName = cleanName(d.userName); renderDesk(); }
   }
@@ -1077,7 +1090,7 @@
     data.forEach(function(v,idx){
       colors.push(keys[idx]===month ? pal('--brass') : (v<0 ? pal('--down') : pal('--brass-dim')));
     });
-    var t = targets[month];
+    var t = targetFor(month);
     var sig = month + '|' + labels.join(',') + '|' + data.join(',') + '|' + colors.join(',') + '|' + (t||'');
     if(chart && sig === chart._sig) return;
     if(chart) chart.destroy();
@@ -1461,9 +1474,19 @@
     }
 
     // target rail
-    var t = targets[month];
+    var t = targetFor(month);
     var btn = document.getElementById('targetBtn');
     if(btn) btn.textContent = t ? gbp(t) : 'set a target';
+    // with the challenge on, the target is worked out, not typed: show how
+    var chOn = !!challenge[month];
+    var cb = document.getElementById('challengeBtn'), te = document.getElementById('targetEdit'),
+        ct = document.getElementById('challengeTarget');
+    if(cb){ cb.classList.toggle('active', chOn); cb.textContent = (chOn?'\u2713 ':'') + '\u00a350/day'; }
+    if(te && ct){
+      te.style.display = chOn ? 'none' : '';
+      ct.style.display = chOn ? '' : 'none';
+      ct.textContent = chOn ? challengeText(month) + ' = ' + (t ? gbp(t) : gbp(0)) : '';
+    }
 
     // "same as last month" — only when this month has none and last month had one set
     var prevKey = shiftMonth(month,-1);
@@ -2350,6 +2373,31 @@
     renderNotes();
   }, 30000);
 
+  // Days logged in a month (any call, on or before today) and future days marked on the
+  // calendar. The calendar's summary line and the challenge target both read this.
+  function workDays(mk){
+    var parts = mk.split('-'), yr = +parts[0], mo = +parts[1];
+    var dim = new Date(yr, mo, 0).getDate();
+    var logged = {};
+    entries.forEach(function(e){
+      if(monthKey(e.date)===mk){ var dd = parseInt(e.date.slice(8,10),10); if(dd>=1 && dd<=dim) logged[dd] = true; }
+    });
+    var tk = todayISO(), realKey = monthKey(tk), todayDom = parseInt(tk.slice(8,10),10);
+    var marked = 0;
+    (planned[mk]||[]).forEach(function(d){
+      if((mk===realKey && d>todayDom) || mk>realKey) marked++;
+    });
+    return { logged: Object.keys(logged).length, marked: marked };
+  }
+  // the target in force for a month: the challenge's, if it is on, else the typed one
+  function targetFor(mk){
+    if(challenge[mk]){ var w = workDays(mk); return CHALLENGE_PER_DAY*(w.logged+w.marked) || null; }
+    return targets[mk];
+  }
+  function challengeText(mk){
+    var w = workDays(mk), n = w.logged + w.marked;
+    return gbp(CHALLENGE_PER_DAY).replace(/\.00$/,'') + ' \u00d7 ' + n + ' day' + (n===1?'':'s');
+  }
   var MIN_WORKING_DAYS = 5; // hide projection until this many logged days (when no shifts marked)
   function renderPaceAndCalendar(monthTotal, target){
     var parts = month.split('-');
@@ -2385,13 +2433,11 @@
     // ---- calendar grid ----
     var calCard = document.getElementById('calCard');
     var grid = document.getElementById('calGrid');
-    var loggedCount = Object.keys(loggedDays).length;
-    // count planned days that are still in the future (past planned days are ignored — logged is truth)
-    var futurePlannedCount = 0;
-    plannedList.forEach(function(d){
-      if(isCurrentMonth && d > todayDom) futurePlannedCount++;
-      else if(month > realKey) futurePlannedCount++; // whole month is future
-    });
+    // logged days and future marked days: one count, shared with the £50/day challenge
+    // (past planned days are ignored — logged is truth)
+    var wdc = workDays(month);
+    var loggedCount = wdc.logged;
+    var futurePlannedCount = wdc.marked;
 
     // future days are tappable only for current or future months
     var allowMarking = isCurrentMonth || (month > realKey);
@@ -3258,10 +3304,10 @@
 
     var L=[];
     L.push(monthLabelStr(month) + (userName ? ' — ' + userName : ''));
-    var t = targets[month];
+    var t = targetFor(month);
     if(t){
       var pctToTarget = Math.round(Math.max(0,Math.min(1,total/t))*100);
-      L.push('Household: '+gbp(total,true)+' (target '+gbp(t)+' · '+pctToTarget+'%)');
+      L.push('Household: '+gbp(total,true)+' (target '+gbp(t)+(challenge[month] ? ', '+challengeText(month) : '')+' · '+pctToTarget+'%)');
     } else {
       L.push('Household: '+gbp(total,true));
     }
@@ -3408,6 +3454,13 @@
     });
   });
 
+  document.getElementById('challengeBtn').addEventListener('click', function(){
+    var y = window.scrollY;
+    if(challenge[month]) delete challenge[month]; else challenge[month] = true;
+    saveData(); render(); window.scrollTo(0,y);
+    toast(challenge[month] ? '\u00a350/day challenge on \u2014 target ' + gbp(targetFor(month)||0)
+                           : '\u00a350/day challenge off');
+  });
   // copy last month's £ household target into this month
   document.getElementById('copyTargetBtn').addEventListener('click', function(){
     var prevT = targets[shiftMonth(month,-1)];

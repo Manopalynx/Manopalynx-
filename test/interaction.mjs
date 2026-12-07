@@ -329,6 +329,7 @@ async function roundTrip(browser) {
         planned:      { [DS.slice(0,7)]: [28,29] },
         theme:        { primary:'#4FC1B6', bg:'plum' },
         userName:     'Dave',
+        challenge:    { [DS.slice(0,7)]: true },
         lastBackup: 222 });
     `));
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -354,7 +355,7 @@ async function roundTrip(browser) {
     const shown = await page.evaluate(() => [getComputedStyle(document.documentElement).getPropertyValue('--brass').trim(),
                                              getComputedStyle(document.body).backgroundColor]);
     if (JSON.stringify(shown) !== JSON.stringify(['#4FC1B6', 'rgb(21, 15, 28)'])) fails.push(`colours after restore: ${JSON.stringify(shown)}`);
-    for (const k of ['entries','targets','spotlights','easyLeads','pctTargets','planned','noTarget','theme','userName']) {
+    for (const k of ['entries','targets','spotlights','easyLeads','pctTargets','planned','noTarget','theme','userName','challenge']) {
       if (JSON.stringify(A[k]) !== JSON.stringify(B[k])) {
         fails.push(`${k} did not survive: ${JSON.stringify(A[k])} -> ${JSON.stringify(B[k])}`);
       }
@@ -933,6 +934,50 @@ await feature(browser, "a name set in settings: \"DAVE'S SALES DESK\", the summa
   if (/ — /.test(after)) f.push(`a cleared name is still in the summary: "${after}"`);
   return f;
 });
+
+// 41 (v9.4): the £50/day challenge. Clock pinned to Tue 15 Dec 2026, midday. Worked by hand:
+//   logged: 1,2,3,5,8,9,10,12,15 = 9 days, each SIM 10 → 30 (+£20), so the month is +£180
+//   marked: 4 (past, not worked: ignored), 16,17,18,19,22,23,24,26,29,30,31 = 11 future
+//   target: £50 × (9 + 11) = £50 × 20 = £1,000; 180 / 1000 = 18%
+//   mark 27: × 21 = £1,050; unmark 31: back to × 20 = £1,000. Off: the typed £400 returns.
+{
+  const name = '£50/day challenge: £50 × (logged + marked) days, live with the calendar';
+  const page = await browser.newPage({ viewport: VIEWPORT });
+  await page.route(/^https?:/, r => r.abort());
+  await page.clock.install({ time: new Date('2026-12-15T11:59:59') }); await page.clock.pauseAt(new Date('2026-12-15T12:00:00'));
+  const errs = []; page.on('pageerror', e => errs.push('threw: ' + e.message));
+  await page.goto(LEDGER, { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => {
+    const pad = n => String(n).padStart(2, '0');
+    const entries = [1,2,3,5,8,9,10,12,15].map(d => ({ id:'e'+d, callId:'e'+d, date:'2026-12-'+pad(d), product:'SIM', before:10, after:30, loggedAt:1 }));
+    entries.push({ id:'n15', callId:'n15', date:'2026-12-15', product:'No sale', before:0, after:0, loggedAt:1 });
+    localStorage.setItem('uplift-ledger-v3', JSON.stringify({ schemaVersion:1, entries, targets:{'2026-12':400}, spotlights:{},
+      easyLeads:{}, pctTargets:{}, planned:{'2026-12':[4,16,17,18,19,22,23,24,26,29,30,31]}, noTarget:{}, lastBackup:Date.now() }));
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' }); await page.clock.runFor(500);
+  const f = [];
+  const tgt = () => page.$eval('#challengeTarget', el => el.textContent);
+  const rail = () => page.$eval('#railNote', el => el.textContent);
+  if (await page.textContent('#calSummary') !== '9 logged · 11 shifts marked') f.push(`calendar says "${await page.textContent('#calSummary')}"`);
+  if (await page.textContent('#targetBtn') !== '£400.00') f.push(`typed target shows "${await page.textContent('#targetBtn')}"`);
+  await page.click('#challengeBtn');
+  if (await tgt() !== '£50 × 20 days = £1,000.00') f.push(`on: "${await tgt()}"`);
+  if (!/^18%/.test(await rail())) f.push(`rail: "${await rail()}"`);
+  await page.click('[data-planday="27"]');
+  if (await tgt() !== '£50 × 21 days = £1,050.00') f.push(`after marking 27: "${await tgt()}"`);
+  await page.click('[data-planday="31"]');
+  if (await tgt() !== '£50 × 20 days = £1,000.00') f.push(`after unmarking 31: "${await tgt()}"`);
+  const sum = String(await summaryOf(page)).split('\n').find(l => l.startsWith('Household'));
+  if (sum !== 'Household: +£180.00 (target £1,000.00, £50 × 20 days · 18%)') f.push(`summary: "${sum}"`);
+  await page.reload({ waitUntil: 'domcontentloaded' }); await page.clock.runFor(500);
+  if (await tgt() !== '£50 × 20 days = £1,000.00') f.push(`after reload: "${await tgt()}"`);
+  await page.click('#challengeBtn');
+  if (await page.textContent('#targetBtn') !== '£400.00' || !(await page.isVisible('#targetBtn'))) f.push('switching off did not bring back the typed £400');
+  f.push(...errs);
+  if (f.length) { failed++; console.log(`FAIL  ${name}`); f.forEach(x => console.log(`        · ${x}`)); }
+  else { passed++; console.log(` ok   ${name}`); }
+  await page.close();
+}
 
 console.log('\n— the version on screen —');
 {
