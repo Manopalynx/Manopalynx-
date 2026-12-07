@@ -424,6 +424,45 @@ await notifyOnce(browser);
 // The version Sam reads off the header is how he confirms the emailed copy is the new
 // one. The source holds it once; this asserts the screen shows exactly that, so a bump
 // that never reached the page, or a page that stopped running its script, goes red.
+// ---------- feature checks ----------
+// One page per check: seed, load, run `fn(page)`, which returns a list of failures.
+async function feature(browser, name, seedFn, fn) {
+  const page = await browser.newPage({ viewport: VIEWPORT });
+  await page.route(/^https?:/, r => r.abort());
+  const errs = [];
+  page.on('pageerror', e => errs.push('threw: ' + e.message));
+  page.on('console', m => { if (m.type() === 'error' && !m.text().includes('Failed to load resource')) errs.push('console error: ' + m.text()); });
+  await page.goto(LEDGER, { waitUntil: 'domcontentloaded' });
+  if (seedFn) { await page.evaluate(seedFn); await page.reload({ waitUntil: 'domcontentloaded' }); }
+  await page.waitForTimeout(250);
+  let fails = [];
+  try { fails = (await fn(page)) || []; } catch (err) { fails.push('harness error: ' + String(err.message).split('\n')[0]); }
+  fails = fails.concat(errs);
+  if (fails.length) { failed++; console.log(`FAIL  ${name}`); fails.forEach(f => console.log(`        · ${f}`)); }
+  else { passed++; console.log(` ok   ${name}`); }
+  await page.close();
+}
+const stored = page => page.evaluate(() => JSON.parse(localStorage.getItem('uplift-ledger-v3')).entries);
+
+console.log('\n— features —');
+
+// 28 (v8.1): Insurance can be attached to a SIM, as well as a Device, and is saved.
+await feature(browser, 'insurance is offered on a SIM and saved with it', seed(`put({})`), async page => {
+  const f = [];
+  const shown = async () => page.$eval('#togIns', b => getComputedStyle(b).display !== 'none');
+  await page.click('#productChips [data-p="Broadband"]');
+  if (await shown()) f.push('insurance offered on Broadband');
+  await page.click('#productChips [data-p="SIM"]');
+  if (!(await shown())) return ['insurance not offered on SIM'];
+  await page.click('#togIns');
+  await page.fill('#fBefore', '20'); await page.fill('#fAfter', '30');
+  await page.click('#submitBtn'); await page.waitForTimeout(200);
+  const e = await stored(page);
+  if (e.length !== 1) f.push(`${e.length} entries saved, expected 1`);
+  else if (e[0].product !== 'SIM' || !e[0].ins) f.push(`saved ${e[0].product} ins=${e[0].ins}, expected SIM with insurance`);
+  return f;
+});
+
 console.log('\n— the version on screen —');
 {
   const name = 'the header shows the version the source declares';

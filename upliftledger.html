@@ -501,7 +501,7 @@
 (function(){
   // The one place the version lives. Bump it with every change; the header reads it,
   // and test/interaction.mjs fails if the screen and this line disagree.
-  var LEDGER_VERSION = '8.0';
+  var LEDGER_VERSION = '8.1';
   document.getElementById('ledgerVersion').textContent = 'v' + LEDGER_VERSION;
   var STORE_KEY = 'uplift-ledger-v3';
   var entries = [], targets = {}, editId = null;
@@ -567,7 +567,7 @@
     product = p;
     document.querySelectorAll('#productChips .pchip').forEach(function(x){ x.classList.toggle('active', x.getAttribute('data-p')===p); });
     var sgOk = (p==='Device'||p==='SIM');
-    var insOk = (p==='Device');
+    var insOk = (p==='Device'||p==='SIM');
     document.getElementById('addonRow').style.display = sgOk ? '' : 'none';
     document.getElementById('togIns').style.display = insOk ? '' : 'none';
     if(!sgOk) setSG(false);
