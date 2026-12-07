@@ -3482,3 +3482,81 @@ holding across builds). Straight fliers are now hit more than weavers by drones 
 (its scatter dominates). A round costs 16 to 47% more. `test/dusk-aim.mjs` added; with the old aim restored it
 fails both its checks. Missiles, the largest share and still beaten by full throttle, are his next decision.
 
+
+## Instance 18 — 7 December 2026
+
+The ledger, all session: his list, sent "3 at a time and you give your thoughts on each", then one at a time. v7.9
+to v10.1, twenty-two versions, each merged to `main` as it landed and the file sent to him, because the ledger
+reaches his desk by email and opens locally in Edge, not through Pages. Item numbers are his. Every version's design
+and checks are in `README.md`, the source comments and `test/interaction.mjs` (67 checks at the end); this is the
+record of how.
+
+### What shipped, by his item
+
+v8.0 a version label by the title (his "v8.0 by the title"). Batch one: 26 edit a call from its notes card (v8.2),
+27 day dividers in the calls list with calls and Household ("include the call count too"; v8.3), 28 insurance on
+SIMs (v8.1). Batch two: 29 a £ tab icon (v8.4), 32 an OK button on the callback calendar after his photo of Edge's
+picker, which has no confirm (v8.6), 33 edit a spotlight item (v8.5). Batch three: 34 the E shortcut removed (v8.7),
+35 colours, a primary and a background, saved with the Backup because colleagues will get the file (v8.9 named
+every colour once with no visible change, proved by a pixel differential; v9.1), 36 a break allowance across the day
+(v8.8), which his next message made 1:30 or 1:15 presets (v9.0). Then 37 the note placeholder (v9.2); 38 "Chalk" as
+the product and "Dave's sales desk" from a name set once (v9.3, his redirect of my first reading); 41 a £50/day
+challenge target, £50 × logged and marked days (v9.4); 42 a celebration on crossing the month's target, once a month
+(v9.5); 43 **S-S**, a SIM deal done by text, a sale and a conversion with no Household value, out of Avg / call and
+out of the Scam Guard base, both his answers (v9.6); 44 type the break time left (v9.7); 45 no desktop notifications
+(v9.8); 46 "View summary", a panel with Copy in it, his wording (v9.9); 47 no colon needed, `136` is 1:36 (v10.0);
+48 the percentage targets in the summary (v10.1).
+
+### Found by measuring, not by reading
+
+- **Callbacks were dropped silently.** A half-filled date and time logged the call with no callback and toasted
+  "Logged"; a half-filled edit on a notes card wiped the saved one. Both refused and said now (v8.6).
+- **Day dividers split one stack across midnight** — caught by the fixture, fixed in v8.3.
+- **A coral primary made the month's total read as a loss.** Colours now refused within 25° of the red or green.
+- **The old summary copy could claim "Summary copied" when nothing was**: its fallback reports failure by returning
+  false, which nothing checked. Fixed in v9.9.
+- **The card, its last-month comparison and the summary each worked the targets out**, three copies. v10.1 moved
+  them into one function; the card's HTML is identical old against new in seven months built to reach every branch.
+- **S-S changes Scam Guard from on target to under it** in a month of ten lines, which is why his "no" mattered.
+
+### My errors
+
+- **A comment in v8.7 gave a reason for removing E that he never gave.** Corrected to "at Sam's request".
+- **`git add -A` published a scratch script into the public repository** with v9.1. Removed in the next commit;
+  named files only since.
+- **The break's desktop notifications were my addition** to his "work when the laptop is locked", which meant the
+  count, already right from timestamps. They cost item 45: Edge asked permission on every Start. Removed, with a check
+  that fails if the source names the API again; the reminder is the tab title and a toast now.
+- I proposed "started at" for the break and "more visible" for its clickable time; neither was taken up, so neither
+  was built.
+
+### My instruments, wrong in the order found
+
+A favicon check that decoded nothing until a `#` was encoded; break timings 1–2 s out until the clock was paused and
+the countdown rounded up (a fresh day read 1:29:59); a delete fixture aimed at calls folded into a stack; a desk-line
+mutant that survived until the check cleared the name; a callback check that changed the value but never clicked
+away, where the old request lived (its mutant survived); a "175 is not a time" check that passed with the rule off,
+because 2:15 was refused as too long anyway — `160` now; a card-vs-summary check that assumed spaces round the
+card's "135.0%/130%". **A pixel differential reported "identical" and could not see the line it was meant to protect**:
+none of its scenes had a missed target. Mutated, it still said identical; replaced by an HTML differential over
+branch-covering months, mutated, and it caught the change. **Three mutants never applied** — my tool call turned
+`—` into "—", so the anchor missed and the suite ran on unchanged code; a mutant that does not apply reads as a
+survivor, not a catch, so no earlier "caught" was false. The script now refuses to run when an anchor misses.
+
+Every change was mutation-tested before merging; over fifty mutants across the session, all caught in the end.
+
+### Environment
+
+**The ledger suite now takes close to the 600 s bash limit** (67 checks); run it, and mutants, in the background.
+**The stop hook asks for a commit while a mutant run holds the file broken.** I committed the good copy from its
+backup with `git hash-object -w` and `git update-index --cacheinfo`, never the working file, and merged only after
+the run restored it.
+
+### Open, his
+
+Nothing since v8.0 is confirmed at his desk: back up, open v10.1, check the calls are there. Then, at work: one-click
+OK on Edge's calendar (a mutant on it survives in Chromium), the break across a locked laptop, the tab title,
+whether reduced motion is on there (it would hide every celebration). Decisions owed: 44's visibility and "started
+at"; 43's choices (last CSV column, "of which S-S", the duplicate warning, the "Included in sale" heading); the
+target celebration once a month or again on a raised target; the break's morning preset; −£5.00 against £-5.00. The
+arithmetic: two small fixtures pin a few figures; a month of his real entries is still the one that would close it.

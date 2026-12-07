@@ -204,7 +204,7 @@ Diff against `README.md` before trusting this copy; if the README carries it, cu
   incentive scheme, in switch points. **Conversion** = calls with ≥1 real sale ÷ all calls.
 - **Targets** (defaults): Household 130%, Broadband 5.5%, Easy leads 15%, Scam Guard 40%.
 - **Scam Guard** attaches only to Device and SIM lines and is scored against those, not all
-  calls — deliberate, it matches how work scores it.
+  calls, as work scores it. **S-S** (v9.6), a SIM done by text, is a sale outside that base.
 - **Internal calls** log as No-sale but are not lost sales, and split out of the no-sale
   count wherever it matters. **Easy leads** are a per-day tally, target 5/day, not a
   property of any one call.
@@ -221,7 +221,7 @@ something off the shelf. The specificity is the point. `[1]`
 - **Block `http(s)` in tests** or CDN fetches stall the load event — except the one UI check
   that needs the real webfont, which is wider than the fallback and hid a whole class of
   clipped labels from a green suite. `[1,4]`
-- **The matchbox sim suite outruns a 600s bash timeout** — background it and poll for
+- **The matchbox sim suite outruns a 600s bash timeout, the ledger's nears it** — background, poll for
   "passed,". **Never run two Chromium suites at once or into one log**: both give false reds
   and interleaved output that reads as a pass. `[2,4]`
 - **Bump `CACHE` in `docs/sw.js` on every Grandiose change** or he gets a stale build, and
@@ -309,10 +309,10 @@ bytes, and the site serving them stay three facts: `git show origin/main:<path>`
 is the copy that would go stale first.
 
 One item has no other home, spans the repository, and has survived every session so far:
-**the ledger's arithmetic is untested.** Flagged in session one, still the highest-value
-work here, still not started. A wrong figure does not crash or warn — it quietly misreports all
-month on numbers that count commercially. A month of his real entries is the fixture it has
-never had, and the monthly cycle in the standing instructions is when to ask for it.
+**the ledger's arithmetic is mostly untested.** Flagged in session one, still the highest-value
+work here: two small hand-worked fixtures (v8.3, v9.6) pin a few figures, no more. A wrong figure
+quietly misreports all month on numbers that count commercially; a month of his real entries is
+the fixture it has never had, and the monthly cycle in the standing instructions is when to ask.
 
 ---
 
