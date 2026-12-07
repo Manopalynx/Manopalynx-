@@ -887,6 +887,12 @@ await feature(browser, 'colours: a backup from before v9.1 leaves the chosen col
     return f;
   });
 
+// 37 (v9.2): the note box asks for notes, not for a customer's name and number.
+await feature(browser, 'the note box says "Add call notes here"', null, async page => {
+  const ph = await page.getAttribute('#fNote', 'placeholder');
+  return ph === 'Add call notes here' ? [] : [`placeholder is "${ph}"`];
+});
+
 console.log('\n— the version on screen —');
 {
   const name = 'the header shows the version the source declares';

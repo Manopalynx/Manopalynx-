@@ -317,7 +317,7 @@
       </div>
       <div class="full">
         <label for="fNote">Note (optional)</label>
-        <input id="fNote" placeholder="Name, number, what they're after">
+        <input id="fNote" placeholder="Add call notes here">
       </div>
       <div class="full">
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -544,7 +544,7 @@
 (function(){
   // The one place the version lives. Bump it with every change; the header reads it,
   // and test/interaction.mjs fails if the screen and this line disagree.
-  var LEDGER_VERSION = '9.1';
+  var LEDGER_VERSION = '9.2';
   document.getElementById('ledgerVersion').textContent = 'v' + LEDGER_VERSION;
   var STORE_KEY = 'uplift-ledger-v3';
   var entries = [], targets = {}, editId = null;
