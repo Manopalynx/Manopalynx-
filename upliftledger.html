@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Household Ledger</title>
+<!-- tab icon, embedded so the emailed file needs nothing beside it -->
+<link rel="icon" id="tabIcon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='2' y='2' width='60' height='60' rx='14' fill='%230D1420' stroke='%239C7C3E' stroke-width='2'/%3E%3Ctext x='32' y='52' text-anchor='middle' font-family='Georgia,Times New Roman,serif' font-weight='700' font-size='56' fill='%23E4B45A'%3E%C2%A3%3C/text%3E%3C/svg%3E">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Archivo:wght@400;500;600;700&display=swap');
@@ -504,7 +506,7 @@
 (function(){
   // The one place the version lives. Bump it with every change; the header reads it,
   // and test/interaction.mjs fails if the screen and this line disagree.
-  var LEDGER_VERSION = '8.3';
+  var LEDGER_VERSION = '8.4';
   document.getElementById('ledgerVersion').textContent = 'v' + LEDGER_VERSION;
   var STORE_KEY = 'uplift-ledger-v3';
   var entries = [], targets = {}, editId = null;

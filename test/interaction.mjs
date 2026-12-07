@@ -551,6 +551,25 @@ await feature(browser, "a notes card's edit loads the line as the call log's edi
   await page.close();
 }
 
+// 29 (v8.4): the tab icon is embedded in the file and decodes as a picture. A '#' left
+// unencoded in the data URI would cut it off at the first colour and fail to decode.
+await feature(browser, 'the tab icon is embedded and decodes', null, async page => {
+  const r = await page.evaluate(() => new Promise(res => {
+    const l = document.querySelector('link[rel="icon"]');
+    if (!l) return res('no icon link');
+    if (!l.getAttribute('href').startsWith('data:image/svg+xml,')) return res('icon is not embedded');
+    const img = new Image();
+    img.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 32;
+      const x = c.getContext('2d'); x.drawImage(img, 0, 0, 32, 32);
+      const d = x.getImageData(0, 0, 32, 32).data; let brass = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] > 180 && d[i+1] > 130 && d[i+2] < 140) brass++;
+      res(brass > 20 ? '' : `only ${brass} brass pixels: the £ did not draw`); };
+    img.onerror = () => res('icon does not decode');
+    img.src = l.href;
+  }));
+  return r ? [r] : [];
+});
+
 console.log('\n— the version on screen —');
 {
   const name = 'the header shows the version the source declares';
