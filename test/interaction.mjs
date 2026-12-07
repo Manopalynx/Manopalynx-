@@ -681,6 +681,22 @@ await feature(browser, 'notes card: a full change saves, through the OK button',
   return f;
 });
 
+// 34 (v8.7): E no longer adds an easy lead. Control: '?' still opens the shortcuts
+// list, so a page where no shortcut fires at all cannot pass this.
+await feature(browser, 'E no longer adds an easy lead; other shortcuts still work', seed(`put({})`), async page => {
+  const f = [];
+  await page.click('h1');
+  const n0 = await page.textContent('#easyCount');
+  await page.keyboard.press('e'); await page.keyboard.press('E'); await page.waitForTimeout(150);
+  const n1 = await page.textContent('#easyCount');
+  if (n1 !== n0) f.push(`E changed easy leads ${n0} → ${n1}`);
+  await page.keyboard.press('?'); await page.waitForTimeout(100);
+  const open = await page.$eval('#shortcutScrim', el => getComputedStyle(el).display);
+  if (open !== 'flex') f.push('control failed: ? did not open the shortcuts list');
+  if (/<kbd>E<\/kbd>/.test(await page.$eval('#shortcutPanel', el => el.innerHTML))) f.push('shortcuts list still offers E');
+  return f;
+});
+
 console.log('\n— the version on screen —');
 {
   const name = 'the header shows the version the source declares';

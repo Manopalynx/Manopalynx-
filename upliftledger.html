@@ -395,7 +395,7 @@
         <div id="easyCount" style="font-family:'IBM Plex Mono',monospace;font-size:36px;font-weight:600;color:var(--text)">0</div>
         <div id="easyPips" style="display:flex;gap:6px;justify-content:center;margin-top:6px"></div>
       </div>
-      <button class="sbtn plus" id="easyInc" aria-label="Add one easy lead" title="Add one easy lead (E)" style="width:44px;height:44px;font-size:20px">+</button>
+      <button class="sbtn plus" id="easyInc" aria-label="Add one easy lead" title="Add one easy lead" style="width:44px;height:44px;font-size:20px">+</button>
     </div>
     <div id="easyMonth" style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--muted);text-align:center"></div>
     <div id="easyOther" style="display:none;margin-top:12px"></div>
@@ -492,7 +492,6 @@
 
     <div class="sc-group">Anywhere</div>
     <div class="sc-row"><span class="sc-desc">Jump into the form</span><span class="sc-keys"><kbd>N</kbd></span></div>
-    <div class="sc-row"><span class="sc-desc">+1 easy lead</span><span class="sc-keys"><kbd>E</kbd></span></div>
     <div class="sc-row"><span class="sc-desc">Previous / next month</span><span class="sc-keys"><kbd>[</kbd><kbd>]</kbd></span></div>
     <div class="sc-row"><span class="sc-desc">This panel</span><span class="sc-keys"><kbd>?</kbd></span></div>
 
@@ -508,7 +507,7 @@
 (function(){
   // The one place the version lives. Bump it with every change; the header reads it,
   // and test/interaction.mjs fails if the screen and this line disagree.
-  var LEDGER_VERSION = '8.6';
+  var LEDGER_VERSION = '8.7';
   document.getElementById('ledgerVersion').textContent = 'v' + LEDGER_VERSION;
   var STORE_KEY = 'uplift-ledger-v3';
   var entries = [], targets = {}, editId = null;
@@ -2678,8 +2677,7 @@
       if(ev.key==='Escape'){ document.getElementById('cancelBtn').click(); return; }
       // n = new call: jump straight into the form
       if(ev.key==='n'||ev.key==='N'){ ev.preventDefault(); focusFormStart(); return; }
-      // e = +1 easy lead, the other thing logged repeatedly through a shift
-      if(ev.key==='e'||ev.key==='E'){ ev.preventDefault(); document.getElementById('easyInc').click(); return; }
+      // (E for +1 easy lead was removed in v8.7, at Sam's request)
       // [ and ] step through months
       if(ev.key==='['){ ev.preventDefault(); document.getElementById('prevMonth').click(); return; }
       if(ev.key===']'){ ev.preventDefault(); document.getElementById('nextMonth').click(); return; }
