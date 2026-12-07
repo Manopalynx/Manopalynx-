@@ -39,6 +39,14 @@ Use a different browser, or host the file over http.
 The six-month chart loads Chart.js from a CDN. Offline it says so and everything else
 keeps working.
 
+## Versions
+
+The header shows the version next to the title (`v8.0` onward). The file reaches the desk
+by email, not by GitHub Pages, so that label is the only way to confirm the copy open at
+work is the latest. It lives once, in `LEDGER_VERSION` at the top of the script; bump it
+by 0.1 with every change. `test/interaction.mjs` fails if the header and that line
+disagree. Earlier versions, to v7.9, were numbered by hand and are not in the file.
+
 ## Backing up
 
 Two exports, and they are not interchangeable:

@@ -421,6 +421,27 @@ console.log('\n— the data-safety promise, end to end —');
 await roundTrip(browser);
 await notifyOnce(browser);
 
+// The version Sam reads off the header is how he confirms the emailed copy is the new
+// one. The source holds it once; this asserts the screen shows exactly that, so a bump
+// that never reached the page, or a page that stopped running its script, goes red.
+console.log('\n— the version on screen —');
+{
+  const name = 'the header shows the version the source declares';
+  const src = (await import('fs')).readFileSync(fileURLToPath(LEDGER), 'utf8');
+  const m = src.match(/var LEDGER_VERSION = '([^']+)';/g) || [];
+  const page = await browser.newPage({ viewport: VIEWPORT });
+  await page.route(/^https?:/, r => r.abort());
+  await page.goto(LEDGER, { waitUntil: 'domcontentloaded' });
+  const shown = (await page.textContent('#ledgerVersion') || '').trim();
+  const declared = m.length === 1 ? m[0].match(/'([^']+)'/)[1] : null;
+  const fails = [];
+  if (m.length !== 1) fails.push(`LEDGER_VERSION declared ${m.length} times, expected 1`);
+  else if (shown !== 'v' + declared) fails.push(`header shows "${shown}", source declares v${declared}`);
+  if (fails.length) { failed++; console.log(`FAIL  ${name}`); fails.forEach(f => console.log(`        · ${f}`)); }
+  else { passed++; console.log(` ok   ${name}  [${shown}]`); }
+  await page.close();
+}
+
 await browser.close();
 console.log(`\n${passed} passed, ${failed} failed\n`);
 process.exit(failed ? 1 : 0);
