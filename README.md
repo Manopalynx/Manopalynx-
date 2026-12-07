@@ -58,6 +58,9 @@ Two exports, and they are not interchangeable:
 - **Export** writes CSV for reading and for pasting into a tracker. It drops everything
   except the calls themselves.
 
+The break timer (v8.8) is kept apart from both, under its own key, and resets each
+morning, so neither Backup nor Export carries it.
+
 Only a Backup clears the backup nudge. The nudge appears after 7 calls since the last
 one, or after anything has sat unbacked for 3 days.
 

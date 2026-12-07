@@ -239,6 +239,18 @@
       <span class="mono" id="todayDate" style="font-size:11px;color:var(--muted)"></span>
     </div>
     <div id="todayBody" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px"></div>
+    <!-- break allowance: one budget for the day, run and paused across every break -->
+    <div id="breakRow" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)">
+      <span class="mono" style="font-size:10px;color:var(--brass);letter-spacing:.1em">BREAK</span>
+      <span class="mono" id="breakLeft" style="font-size:15px;font-weight:600;color:var(--text);min-width:76px">1:30:00</span>
+      <span class="mono" id="breakState" style="font-size:11px;color:var(--muted);flex:1;min-width:90px"></span>
+      <span id="breakEdit" style="display:none;align-items:center;gap:6px">
+        <input id="breakAllowIn" aria-label="Break allowance for the day, h:mm" placeholder="1:30" style="width:62px;padding:4px 8px;font-size:12px">
+        <button type="button" class="pchip" id="breakAllowSave">Set</button>
+      </span>
+      <button type="button" class="pchip" id="breakChange" title="Change the day's break allowance">change</button>
+      <button type="button" class="pchip" id="breakToggle" style="min-width:86px">&#9654; Start</button>
+    </div>
   </div>
 
   <!-- callback alert -->
@@ -507,7 +519,7 @@
 (function(){
   // The one place the version lives. Bump it with every change; the header reads it,
   // and test/interaction.mjs fails if the screen and this line disagree.
-  var LEDGER_VERSION = '8.7';
+  var LEDGER_VERSION = '8.8';
   document.getElementById('ledgerVersion').textContent = 'v' + LEDGER_VERSION;
   var STORE_KEY = 'uplift-ledger-v3';
   var entries = [], targets = {}, editId = null;
@@ -1603,6 +1615,79 @@
     renderCallbackAlert();
   }
 
+  // ---------- break allowance ----------
+  // One allowance for the whole day (default 1h30), spent across as many breaks as you
+  // like: start it when you go, pause it when you are back. It keeps the moment it was
+  // started rather than counting ticks, so it reads right after the laptop has been
+  // locked or asleep, the tab throttled, or the page closed and reopened. It starts the
+  // day full again by itself. Kept under its own key: it is not part of the save or
+  // the Backup, and cannot disturb either.
+  var BREAK_KEY = 'uplift-ledger-break';
+  var BREAK_DEFAULT_MS = 90*60000;
+  var BREAK_WARN_MS = 5*60000;
+  function breakLoad(){
+    var st = null;
+    try{ st = JSON.parse(localStorage.getItem(BREAK_KEY)||'null'); }catch(err){ st = null; }
+    if(!st || typeof st!=='object') st = {};
+    var allow = (typeof st.allowMs==='number' && st.allowMs>0) ? st.allowMs : BREAK_DEFAULT_MS;
+    if(st.day!==todayISO()){
+      // a new day: the allowance is full again, and a break left running overnight is dropped
+      st = { day: todayISO(), allowMs: allow, usedMs: 0, since: null, warned: false, overNotified: false };
+    }
+    st.allowMs = allow;
+    st.usedMs = +st.usedMs || 0;
+    return st;
+  }
+  function breakSave(st){ try{ localStorage.setItem(BREAK_KEY, JSON.stringify(st)); }catch(err){} }
+  function breakUsed(st, now){ return st.usedMs + (st.since ? Math.max(0, now - st.since) : 0); }
+  // Time left rounds UP (a countdown reads 1:30:00 until a whole second has gone);
+  // time over rounds down. Either way a break of exactly n minutes reads exactly n.
+  function fmtHMS(ms){
+    var t = ms>=0 ? Math.ceil(ms/1000) : Math.floor(-ms/1000), h = Math.floor(t/3600), m = Math.floor(t%3600/60), sec = t%60;
+    return h+':'+(m<10?'0':'')+m+':'+(sec<10?'0':'')+sec;
+  }
+  function breakNotify(title, body){
+    try{
+      if(typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      new Notification(title, { body: body, tag: 'break' });
+    }catch(err){}
+  }
+  function renderBreak(){
+    var st = breakLoad(), now = Date.now();
+    var left = st.allowMs - breakUsed(st, now);
+    var el = document.getElementById('breakLeft'), stEl = document.getElementById('breakState'),
+        tg = document.getElementById('breakToggle');
+    if(!el) return;
+    var over = left < 0;
+    el.textContent = over ? '+'+fmtHMS(left) : fmtHMS(left);
+    el.style.color = over ? '#DE6E5C' : (st.since && left<=BREAK_WARN_MS ? '#E4B45A' : 'var(--text)');
+    stEl.textContent = over ? (st.since ? 'over \u00b7 on break' : 'over today\u2019s allowance')
+                            : (st.since ? 'left \u00b7 on break' : 'left today');
+    stEl.style.color = over ? '#DE6E5C' : 'var(--muted)';
+    tg.innerHTML = st.since ? '&#10074;&#10074; Back' : '&#9654; Start';
+    tg.classList.toggle('active', !!st.since);
+    // the two notices, once a day each, and only while a break is running
+    if(st.since && !over && left<=BREAK_WARN_MS && !st.warned){
+      st.warned = true; breakSave(st); breakNotify('5 minutes of break left', 'Your break allowance runs out at '+
+        new Date(now+left).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+'.');
+    }
+    if(st.since && over && !st.overNotified){
+      st.overNotified = true; breakSave(st); breakNotify('Break allowance used', 'Today\u2019s break time has run out.');
+    }
+  }
+  function breakToggle(){
+    var st = breakLoad(), now = Date.now();
+    if(st.since){ st.usedMs = breakUsed(st, now); st.since = null; }
+    else { st.since = now; requestNotifyPermission(); }
+    breakSave(st); renderBreak();
+  }
+  function parseHM(v){
+    var m = String(v).trim().match(/^(\d{1,2})(?::([0-5]\d))?$/);
+    if(!m) return null;
+    var ms = (+m[1]*60 + (m[2]?+m[2]:0))*60000;
+    return ms>0 && ms<=12*3600000 ? ms : null;
+  }
+
   // ---------- one day's figures ----------
   // Household (every line's after minus before, downgrades included), calls (distinct
   // calls, no-sales and internal included) and calls with a sale. The today strip and
@@ -2419,6 +2504,35 @@
   document.getElementById('togIns').addEventListener('click', function(){ setIns(!ins); setQty(qty); });
   document.getElementById('togInt').addEventListener('click', function(){ setIntl(!intl); });
   document.getElementById('togCb').addEventListener('click', function(){ setCb(!cbOn); });
+  (function(){
+    document.getElementById('breakToggle').addEventListener('click', breakToggle);
+    var ed = document.getElementById('breakEdit'), inp = document.getElementById('breakAllowIn'),
+        ch = document.getElementById('breakChange');
+    ch.addEventListener('click', function(){
+      var open = ed.style.display!=='none';
+      ed.style.display = open ? 'none' : 'flex';
+      if(!open){ var a = breakLoad().allowMs/60000; inp.value = Math.floor(a/60)+':'+String(a%60).padStart(2,'0'); inp.focus(); inp.select(); }
+    });
+    function saveAllow(){
+      var ms = parseHM(inp.value);
+      if(ms==null){ toast('Allowance as h:mm, e.g. 1:30'); return; }
+      var st = breakLoad(); st.allowMs = ms;
+      // a new allowance re-arms the notices if it puts you back inside it
+      var left = ms - breakUsed(st, Date.now());
+      if(left > BREAK_WARN_MS) st.warned = false;
+      if(left > 0) st.overNotified = false;
+      breakSave(st); ed.style.display = 'none'; renderBreak();
+      toast('Break allowance set to '+fmtHMS(ms).replace(/:00$/,''));
+    }
+    document.getElementById('breakAllowSave').addEventListener('click', saveAllow);
+    inp.addEventListener('keydown', function(ev){
+      if(ev.key==='Enter'){ ev.preventDefault(); saveAllow(); }
+      else if(ev.key==='Escape'){ ev.preventDefault(); ev.stopPropagation(); ed.style.display='none'; }
+    });
+    renderBreak();
+    // only this row is redrawn each second; nothing else on the page moves
+    setInterval(renderBreak, 1000);
+  })();
   (function(){
     var f = document.getElementById('fCbAt');
     ['input','change','blur'].forEach(function(t){ f.addEventListener(t, renderCbConfirm); });

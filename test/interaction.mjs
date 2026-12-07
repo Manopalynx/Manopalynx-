@@ -697,6 +697,98 @@ await feature(browser, 'E no longer adds an easy lead; other shortcuts still wor
   return f;
 });
 
+// 36 (v8.8): the break allowance. A fake clock drives it; Notification is stubbed to
+// record what would be shown. Times worked by hand in each check.
+const T0 = new Date('2026-11-18T10:00:00').getTime();
+async function breakCheck(name, stateFn, fn) {
+  const page = await browser.newPage({ viewport: VIEWPORT });
+  await page.route(/^https?:/, r => r.abort());
+  await page.addInitScript(() => {
+    window.__notes = [];
+    window.Notification = function (t, o) { window.__notes.push(t); };
+    window.Notification.permission = 'granted';
+    window.Notification.requestPermission = () => Promise.resolve('granted');
+  });
+  // installed a second early and paused at T0: time then moves only when a check moves it
+  await page.clock.install({ time: T0 - 1000 });
+  await page.clock.pauseAt(T0);
+  const errs = [];
+  page.on('pageerror', e => errs.push('threw: ' + e.message));
+  await page.goto(LEDGER, { waitUntil: 'domcontentloaded' });
+  if (stateFn) { await page.evaluate(stateFn, T0); await page.reload({ waitUntil: 'domcontentloaded' }); }
+  await page.clock.runFor(1100);
+  const read = async () => ({ left: await page.textContent('#breakLeft'), state: await page.textContent('#breakState'),
+                              btn: (await page.textContent('#breakToggle')).trim() });
+  let f = [];
+  try { f = (await fn(page, read)) || []; } catch (err) { f.push('harness error: ' + String(err.message).split('\n')[0]); }
+  f.push(...errs);
+  if (f.length) { failed++; console.log(`FAIL  ${name}`); f.forEach(x => console.log(`        · ${x}`)); }
+  else { passed++; console.log(` ok   ${name}`); }
+  await page.close();
+}
+const MIN = 60000;
+// The row redraws once a second, so a reading can trail the true figure by up to 1s
+// depending on where the tick falls. Compare with that tolerance, and no more.
+const secs = t => { const m = String(t).match(/^([+]?)(\d+):(\d\d):(\d\d)$/); if (!m) return NaN;
+  return (m[1] ? -1 : 1) * (+m[2] * 3600 + +m[3] * 60 + +m[4]); };
+const near = (shown, want) => Math.abs(secs(shown) - secs(want)) <= 1;
+await breakCheck('break: starts at 1:30, spends only while running, across breaks', null, async (page, read) => {
+  const f = [];
+  let r = await read();
+  if (!near(r.left, '1:30:00') || !/left today/.test(r.state)) f.push(`fresh: ${JSON.stringify(r)}`);
+  await page.click('#breakToggle'); await page.clock.runFor(20 * MIN);
+  r = await read();
+  if (!near(r.left, '1:10:00') || !/on break/.test(r.state) || !/Back/.test(r.btn)) f.push(`20 min into a break: ${JSON.stringify(r)}`);
+  await page.click('#breakToggle'); await page.clock.runFor(60 * MIN);
+  r = await read();
+  if (!near(r.left, '1:10:00') || !/Start/.test(r.btn)) f.push(`paused an hour: ${JSON.stringify(r)}`);
+  await page.click('#breakToggle'); await page.clock.runFor(15 * MIN);
+  if (!near((r = await read()).left, '0:55:00')) f.push(`second break, 15 min: ${r.left}`);
+  return f;
+});
+await breakCheck('break: reads right after the page was away (locked, asleep, closed)',
+  t => localStorage.setItem('uplift-ledger-break', JSON.stringify({ day: '2026-11-18', allowMs: 90*60000,
+        usedMs: 5*60000, since: t - 10*60000, warned: false, overNotified: false })),
+  async (page, read) => {
+    // 5 used before, 10 into this break: 90 - 15 = 75 left
+    const r = await read();
+    return near(r.left, '1:15:00') && /on break/.test(r.state) ? [] : [`after reload: ${JSON.stringify(r)}`];
+  });
+await breakCheck('break: warns at 5 minutes, then counts over in red, each notice once',
+  t => localStorage.setItem('uplift-ledger-break', JSON.stringify({ day: '2026-11-18', allowMs: 90*60000,
+        usedMs: 84*60000, since: null })),
+  async (page, read) => {
+    const f = [];
+    await page.click('#breakToggle'); await page.clock.runFor(2 * MIN);   // 6 → 4 left
+    let notes = await page.evaluate(() => window.__notes.slice());
+    if (JSON.stringify(notes) !== '["5 minutes of break left"]') f.push(`at 4 left, notices: ${JSON.stringify(notes)}`);
+    await page.clock.runFor(5 * MIN);                                       // 1 over
+    const r = await read();
+    if (!near(r.left, '+0:01:00') || !/over/.test(r.state)) f.push(`1 minute over: ${JSON.stringify(r)}`);
+    if (await page.$eval('#breakLeft', el => getComputedStyle(el).color) !== 'rgb(222, 110, 92)') f.push('over is not red');
+    await page.clock.runFor(5 * MIN);
+    notes = await page.evaluate(() => window.__notes.slice());
+    if (JSON.stringify(notes) !== '["5 minutes of break left","Break allowance used"]') f.push(`notices: ${JSON.stringify(notes)}`);
+    return f;
+  });
+await breakCheck('break: a new day starts full, keeps a changed allowance, drops a break left running',
+  t => localStorage.setItem('uplift-ledger-break', JSON.stringify({ day: '2026-11-17', allowMs: 120*60000,
+        usedMs: 60*60000, since: t - 14*3600000 })),
+  async (page, read) => {
+    const r = await read();
+    return r.left === '2:00:00' && /Start/.test(r.btn) ? [] : [`next morning: ${JSON.stringify(r)}`];
+  });
+await breakCheck('break: the allowance can be changed, and a bad value is refused', null, async (page, read) => {
+  const f = [];
+  await page.click('#breakChange'); await page.fill('#breakAllowIn', 'abc'); await page.click('#breakAllowSave');
+  if ((await read()).left !== '1:30:00') f.push('a bad value changed it');
+  await page.fill('#breakAllowIn', '1:45'); await page.click('#breakAllowSave'); await page.clock.runFor(1100);
+  if ((await read()).left !== '1:45:00') f.push(`after 1:45: ${(await read()).left}`);
+  const st = await page.evaluate(() => JSON.parse(localStorage.getItem('uplift-ledger-break')));
+  if (st.allowMs !== 105 * 60000) f.push(`stored ${st.allowMs}`);
+  return f;
+});
+
 console.log('\n— the version on screen —');
 {
   const name = 'the header shows the version the source declares';
