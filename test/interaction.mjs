@@ -613,6 +613,74 @@ await feature(browser, 'a spotlight edit refuses a bad count, cancels with Esc, 
   return f;
 });
 
+// 32 (v8.6): the callback field has an OK button and a line saying what will be saved;
+// Log call refuses a callback switched on but not completely filled in (it used to log
+// the call and drop the callback, saying "Logged"); and on a notes card, a half-filled
+// change keeps the time already saved (it used to wipe it).
+const halfFill = async (page, sel) => { await page.focus(sel); await page.keyboard.press('Backspace'); };
+const toastText = page => page.evaluate(() => document.body.innerText);
+await feature(browser, 'log form: OK closes the calendar and the line confirms the callback', seed(`put({})`), async page => {
+  const f = [];
+  await page.click('#productChips [data-p="SIM"]'); await page.fill('#fBefore', '20'); await page.fill('#fAfter', '30');
+  await page.click('#togCb');
+  let line = await page.textContent('#cbConfirm');
+  if (!/Pick a date and time/.test(line)) f.push(`with nothing picked the line reads "${line}"`);
+  await page.fill('#fCbAt', '2026-12-11T10:00');
+  await page.focus('#fCbAt'); await page.click('#cbOk');
+  if (await page.evaluate(() => document.activeElement.id) === 'fCbAt') f.push('OK left focus in the field (the calendar would stay open)');
+  line = await page.textContent('#cbConfirm');
+  if (line !== '✓ Callback Fri 11 Dec, 10:00') f.push(`line reads "${line}"`);
+  await page.click('#submitBtn'); await page.waitForTimeout(200);
+  const e = await stored(page);
+  if (e.length !== 1 || e[0].callbackAt !== '2026-12-11T10:00') f.push(`saved ${JSON.stringify(e.map(x => x.callbackAt))}`);
+  return f;
+});
+await feature(browser, 'log form: a half-filled or empty callback is refused, not dropped', seed(`put({})`), async page => {
+  const f = [];
+  await page.click('#productChips [data-p="SIM"]'); await page.fill('#fBefore', '20'); await page.fill('#fAfter', '30');
+  await page.click('#togCb');
+  await page.click('#submitBtn'); await page.waitForTimeout(150);
+  if ((await stored(page).catch(() => [])).length) { f.push('logged with the callback switched on and empty'); return f; }
+  await page.fill('#fCbAt', '2026-12-11T10:00'); await halfFill(page, '#fCbAt');
+  if (!/Not complete/.test(await page.textContent('#cbConfirm'))) f.push('line does not say the callback is incomplete');
+  await page.click('#submitBtn'); await page.waitForTimeout(150);
+  if ((await stored(page).catch(() => [])).length) f.push('logged with a half-filled callback');
+  if (!/callback has no time/.test(await toastText(page))) f.push('no message saying why');
+  if (await page.evaluate(() => document.activeElement.id) !== 'fCbAt') f.push('focus left the callback field');
+  // turning the callback off lets the same call log
+  await page.click('#togCb'); await page.click('#submitBtn'); await page.waitForTimeout(150);
+  const e = await stored(page).catch(() => []);
+  if (e.length !== 1 || e[0].callbackAt) f.push(`with the callback off: ${JSON.stringify(e)}`);
+  return f;
+});
+const cbSeed = seed(`put({ entries: [{ id:'n1', callId:'n1', date:DS, product:'Device', before:1, after:2,
+  note:'Mrs Smith', callbackAt:'2026-12-20T10:30', loggedAt:Date.now() }] })`);
+await feature(browser, 'notes card: a half-filled change keeps the saved callback', cbSeed, async page => {
+  const f = [];
+  await halfFill(page, '[data-cbat="n1"]');
+  await page.click('h1'); await page.waitForTimeout(250);
+  const e = await stored(page);
+  if (e[0].callbackAt !== '2026-12-20T10:30') f.push(`callback became ${JSON.stringify(e[0].callbackAt)}`);
+  if (await page.inputValue('[data-cbat="n1"]') !== '2026-12-20T10:30') f.push('field not restored to the saved time');
+  if (!/Callback not changed/.test(await toastText(page))) f.push('no message saying it was not changed');
+  return f;
+});
+await feature(browser, 'notes card: a full change saves, through the OK button', cbSeed, async page => {
+  const f = [];
+  if (!(await page.$('[data-cbok="n1"]'))) return ['no OK button on the card'];
+  await page.fill('[data-cbat="n1"]', '2026-12-21T09:15');
+  await page.focus('[data-cbat="n1"]');
+  await page.click('[data-cbok="n1"]'); await page.waitForTimeout(250);
+  const e = await stored(page);
+  if (e[0].callbackAt !== '2026-12-21T09:15') f.push(`callback is ${JSON.stringify(e[0].callbackAt)}`);
+  if (!/Callback set for 21 Dec 09:15/.test(await toastText(page))) f.push('no confirmation');
+  // editing the line loads its callback into the form with the line confirming it
+  await page.click('#notesList [data-notecall="n1"]');
+  const line = await page.textContent('#cbConfirm');
+  if (line !== '✓ Callback Mon 21 Dec, 09:15') f.push(`edit shows "${line}"`);
+  return f;
+});
+
 console.log('\n— the version on screen —');
 {
   const name = 'the header shows the version the source declares';

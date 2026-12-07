@@ -305,7 +305,9 @@
         <div id="cbAtRow" style="display:none;align-items:center;gap:8px;margin-top:8px">
           <span class="mono" style="font-size:10px;color:var(--brass);letter-spacing:.08em;white-space:nowrap">CALL BACK AT</span>
           <input type="datetime-local" id="fCbAt" style="flex:1;min-width:0;background:#0D1420;border:1px solid var(--brass-dim);border-radius:8px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:12px;padding:7px 9px">
+          <button type="button" class="pchip" id="cbOk" title="Close the calendar and confirm the time">OK</button>
         </div>
+        <div id="cbConfirm" class="mono" style="display:none;font-size:11px;margin-top:6px;letter-spacing:.02em"></div>
       </div>
     </div>
     <div id="pendingBox" style="display:none;margin-top:14px;padding:10px 12px;border-radius:10px;background:#0D1420;border:1px solid #9C7C3E"></div>
@@ -506,7 +508,7 @@
 (function(){
   // The one place the version lives. Bump it with every change; the header reads it,
   // and test/interaction.mjs fails if the screen and this line disagree.
-  var LEDGER_VERSION = '8.5';
+  var LEDGER_VERSION = '8.6';
   document.getElementById('ledgerVersion').textContent = 'v' + LEDGER_VERSION;
   var STORE_KEY = 'uplift-ledger-v3';
   var entries = [], targets = {}, editId = null;
@@ -551,6 +553,32 @@
   function setIns(v){ ins=v; var b=document.getElementById('togIns'); b.classList.toggle('active',v); b.textContent=(v?'✓ ':'')+'Insurance'; }
   function setIntl(v){ intl=v; var b=document.getElementById('togInt'); if(b){ b.classList.toggle('active',v); b.textContent=(v?'✓ ':'')+'Internal call'; } }
   var cbOn = false;
+  var cbBlocked = false;   // set when Log call refused a half-filled callback, so focus stays on it
+  // A datetime-local field holds no value at all until BOTH date and time are filled in;
+  // half-filled, value is '' and validity.badInput is true. Reading only .value made a
+  // half-filled callback look exactly like no callback, and it was dropped silently.
+  function cbFieldState(inp){
+    if(inp.validity && inp.validity.badInput) return 'partial';
+    return inp.value ? 'set' : 'empty';
+  }
+  function fmtCallbackLong(iso){
+    var d = new Date(iso);
+    if(isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}) + ', ' +
+           d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+  }
+  // The line under the log form's callback field says what will actually be saved,
+  // however the calendar was closed.
+  function renderCbConfirm(){
+    var c = document.getElementById('cbConfirm'), f = document.getElementById('fCbAt');
+    if(!c || !f) return;
+    if(!cbOn){ c.style.display='none'; c.textContent=''; return; }
+    var st = cbFieldState(f);
+    c.style.display = 'block';
+    if(st==='set'){ c.style.color='#6FC28B'; c.textContent = '\u2713 Callback ' + fmtCallbackLong(f.value); }
+    else if(st==='partial'){ c.style.color='#E4B45A'; c.textContent = 'Not complete yet \u2014 it needs a date and a time'; }
+    else { c.style.color='var(--muted)'; c.textContent = 'Pick a date and time, then OK'; }
+  }
   var bbAutoZero = false;   // true while the 0 in 'paying before' was auto-filled for Broadband
   var elOn = false;         // easy lead to be credited when this call is logged
   function setEL(v){
@@ -565,6 +593,7 @@
     if(b){ b.classList.toggle('active',v); b.textContent=(v?'✓ ':'')+'Schedule a callback'; }
     if(r){ r.style.display = v ? 'flex' : 'none'; }
     if(f && !v){ f.value=''; }
+    renderCbConfirm();
   }
   function setQty(n){ qty=Math.max(1,n); document.getElementById('qtyVal').textContent=qty;
     var h=document.getElementById('qtyHint'); h.textContent = qty>1 ? (qty+'× '+product+(sg?' · SG':'')+(ins?' · Ins':'')) : ''; updateDelta(); }
@@ -1794,6 +1823,7 @@
           '<input type="datetime-local" data-cbat="'+e.id+'" value="'+(e.callbackAt||'')+'" '+
             'style="flex:1;min-width:0;background:transparent;border:1px solid var(--line);border-radius:6px;'+
             'color:var(--text);font-family:\'IBM Plex Mono\',monospace;font-size:11px;padding:3px 6px">'+
+          '<button data-cbok="'+e.id+'" title="Close the calendar and confirm the time" style="'+sbtn+';width:auto;padding:0 9px;font-size:11px">OK</button>'+
           (e.callbackAt ? '<button data-cbclear="'+e.id+'" aria-label="Clear callback time" style="'+sbtn+'">&times;</button>' : '')+
         '</div>'+
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px">'+
@@ -1877,6 +1907,8 @@
       // this input, which detaches the native date picker and closes it mid-edit — so
       // every segment you touched was committing as if it were the final answer.
       inp.addEventListener('change', function(){
+        // half-filled: store nothing, so the callback already saved is kept
+        if(cbFieldState(inp)==='partial') return;
         var id = inp.getAttribute('data-cbat');
         var val = inp.value || null;
         entries = entries.map(function(x){ return x.id===id ? Object.assign({},x,{callbackAt:val}) : x; });
@@ -1887,12 +1919,26 @@
       });
       // Once the picker is dismissed it's safe to redraw the row
       inp.addEventListener('blur', function(){
+        if(cbFieldState(inp)==='partial'){
+          var yp = window.scrollY;
+          render(); window.scrollTo(0, yp);   // redraws the field from what is saved
+          toast('Callback not changed \u2014 it needs a date and a time');
+          return;
+        }
         var val = inp.value || null;
         var y = window.scrollY;
         // you've deliberately rescheduled — the new priority order is the useful one
         releaseNoteOrder();
         render(); window.scrollTo(0,y);
         if(val){ requestNotifyPermission(); toast('Callback set for '+fmtCallback(val)); }
+      });
+    });
+    // OK: taking focus off the field closes the calendar; its blur handler then saves,
+    // redraws and confirms, exactly as clicking anywhere else would
+    list.querySelectorAll('[data-cbok]').forEach(function(btn){
+      btn.addEventListener('click', function(){
+        var i = list.querySelector('[data-cbat="'+btn.getAttribute('data-cbok')+'"]');
+        if(i && document.activeElement===i) i.blur();
       });
     });
     list.querySelectorAll('[data-cbclear]').forEach(function(btn){
@@ -2374,6 +2420,15 @@
   document.getElementById('togIns').addEventListener('click', function(){ setIns(!ins); setQty(qty); });
   document.getElementById('togInt').addEventListener('click', function(){ setIntl(!intl); });
   document.getElementById('togCb').addEventListener('click', function(){ setCb(!cbOn); });
+  (function(){
+    var f = document.getElementById('fCbAt');
+    ['input','change','blur'].forEach(function(t){ f.addEventListener(t, renderCbConfirm); });
+    // OK: closes the calendar (taking focus off the field closes it) and confirms
+    document.getElementById('cbOk').addEventListener('click', function(){
+      if(document.activeElement===f) f.blur();
+      renderCbConfirm();
+    });
+  })();
   document.getElementById('togEL').addEventListener('click', function(){ setEL(!elOn); });
   document.getElementById('fBefore').addEventListener('input', function(){ bbAutoZero = false; });
   // The native picker's "Reset" clears the field outright, but a call always needs a
@@ -2420,6 +2475,19 @@
   document.getElementById('submitBtn').addEventListener('click', function(){
     var f = readForm();
     if(!f.date){ toast('Need a date'); return; }
+    // Callback switched on but not completely filled in: refuse, rather than log the
+    // call without it and let the reminder silently never fire.
+    if(cbOn){
+      var cbi = document.getElementById('fCbAt'), cbs = cbFieldState(cbi);
+      if(cbs!=='set'){
+        cbBlocked = true;
+        renderCbConfirm();
+        toast(cbs==='partial' ? 'The callback has no time \u2014 finish it or turn it off'
+                              : 'The callback has no date or time \u2014 set one or turn it off');
+        cbi.focus();
+        return;
+      }
+    }
     // a new call is a fresh context — drop any held notes order
     releaseNoteOrder();
     if(editId){
@@ -2555,8 +2623,9 @@
       if(target && target.offsetParent!==null) target.focus();
     }
     document.getElementById('submitBtn').addEventListener('click', function(){
-      // runs after the handler above; if the form cleared, editId is null again
-      setTimeout(focusFormStart, 0);
+      // runs after the handler above; if the form cleared, editId is null again.
+      // Not when it refused a half-filled callback: the cursor stays on that field.
+      setTimeout(function(){ if(cbBlocked){ cbBlocked = false; return; } focusFormStart(); }, 0);
     });
 
     // ---------- shortcuts overlay ----------
@@ -2673,6 +2742,7 @@
     document.getElementById('fNote').value = e.note||'';
     if(e.callbackAt){ setCb(true); document.getElementById('fCbAt').value = e.callbackAt; }
     else setCb(false);
+    renderCbConfirm();
     // easy leads are a per-day tally, not a property of the call, so editing can't
     // know whether one was credited — hide the chip rather than risk double-counting
     setEL(false);
