@@ -910,10 +910,11 @@ await breakCheck('break: digits alone — 36 is 0:36, 90 is 1:30, 130 is 1:30, 1
       const r = await read();
       if (!near(r.left, want)) f.push(`"${typed}" read as ${r.left}, expected ${want}`);
     }
-    // a minute part over 59 is not a time
+    // a minute part over 59 is not a time. 160 read wrongly would be exactly 2:00, inside
+    // this 2:00 day, so only that rule can refuse it (175 would be refused as too long)
     await typeLeft(page, '20');
-    await typeLeft(page, '175', 'blur');
-    if (!near((await read()).left, '0:20:00')) f.push(`"175" was taken: ${(await read()).left}`);
+    await typeLeft(page, '160', 'blur');
+    if (!near((await read()).left, '0:20:00')) f.push(`"160" was taken: ${(await read()).left}`);
     return f;
   });
 await breakCheck('break: as you type, a note shows the reading; the box keeps your digits', null, async (page, read) => {
