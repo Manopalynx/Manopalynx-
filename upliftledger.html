@@ -501,7 +501,7 @@
 (function(){
   // The one place the version lives. Bump it with every change; the header reads it,
   // and test/interaction.mjs fails if the screen and this line disagree.
-  var LEDGER_VERSION = '8.1';
+  var LEDGER_VERSION = '8.2';
   document.getElementById('ledgerVersion').textContent = 'v' + LEDGER_VERSION;
   var STORE_KEY = 'uplift-ledger-v3';
   var entries = [], targets = {}, editId = null;
@@ -1744,7 +1744,10 @@
               att+' attempt'+(att===1?'':'s')+'</span>'+
             '<button data-attinc="'+e.id+'" aria-label="One more attempt" style="'+sbtn+'">+</button>'+
           '</div>'+
+          '<span style="display:flex;gap:6px">'+
+          '<button data-notecall="'+e.id+'" style="flex:none;background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:4px 12px;font-size:11px;font-family:\'IBM Plex Mono\',monospace;cursor:pointer">edit</button>'+
           '<button data-notedone="'+e.id+'" style="flex:none;background:transparent;color:#6FC28B;border:1px solid #6FC28B;border-radius:6px;padding:4px 12px;font-size:11px;font-family:\'IBM Plex Mono\',monospace;cursor:pointer">done</button>'+
+          '</span>'+
         '</div>'+
       '</div>';
     }).join('');
@@ -1889,6 +1892,15 @@
     });
 
     // mark a note done — it leaves this list but stays on the call, where it can be re-added
+    // edit the whole line (product, amounts, date, add-ons) in the log form, exactly
+    // as the call log's edit button does
+    list.querySelectorAll('[data-notecall]').forEach(function(btn){
+      btn.addEventListener('click', function(){
+        var id = btn.getAttribute('data-notecall');
+        var e = entries.filter(function(x){ return x.id===id; })[0];
+        if(e) startEdit(e);
+      });
+    });
     list.querySelectorAll('[data-notedone]').forEach(function(btn){
       btn.addEventListener('click', function(){
         var id = btn.getAttribute('data-notedone');
@@ -2587,32 +2599,39 @@
       saveData(); render();
       toast('Call deleted', 'Undo', undoDelete);
     }else{
-      editId = id;
-      document.getElementById('fBefore').value = e.before;
-      document.getElementById('fAfter').value = e.after;
-      document.getElementById('fDate').value = e.date;
-      document.getElementById('fNote').value = e.note||'';
-      if(e.callbackAt){ setCb(true); document.getElementById('fCbAt').value = e.callbackAt; }
-      else setCb(false);
-      // easy leads are a per-day tally, not a property of the call, so editing can't
-      // know whether one was credited — hide the chip rather than risk double-counting
-      setEL(false);
-      var elB = document.getElementById('togEL'); if(elB) elB.style.display='none';
-      setProduct(e.product||'Other');
-      setSG(!!e.sg); setIns(!!e.ins); setIntl(!!e.internal);
-      // A quantity left on the stepper from an unlogged call would otherwise survive
-      // into the edit and multiply the delta preview, showing a total the save can't
-      // produce. The row is hidden here, but the value behind it still has to go.
-      setQty(1);
-      document.getElementById('formTitle').textContent = 'Edit call';
-      document.getElementById('submitBtn').textContent = 'Save changes';
-      document.getElementById('cancelBtn').style.display = 'inline-block';
-      updateDelta();
-      var formCard = document.getElementById('logCard');
-      if(formCard) formCard.scrollIntoView({behavior:'smooth', block:'start'});
-      else window.scrollTo({top:0, behavior:'smooth'});
+      startEdit(e);
     }
   });
+
+  // Load one line into the log form for editing. The call log's edit button and the
+  // notes card's both come here, so the two cannot drift apart.
+  function startEdit(e){
+    var id = e.id;
+    editId = id;
+    document.getElementById('fBefore').value = e.before;
+    document.getElementById('fAfter').value = e.after;
+    document.getElementById('fDate').value = e.date;
+    document.getElementById('fNote').value = e.note||'';
+    if(e.callbackAt){ setCb(true); document.getElementById('fCbAt').value = e.callbackAt; }
+    else setCb(false);
+    // easy leads are a per-day tally, not a property of the call, so editing can't
+    // know whether one was credited — hide the chip rather than risk double-counting
+    setEL(false);
+    var elB = document.getElementById('togEL'); if(elB) elB.style.display='none';
+    setProduct(e.product||'Other');
+    setSG(!!e.sg); setIns(!!e.ins); setIntl(!!e.internal);
+    // A quantity left on the stepper from an unlogged call would otherwise survive
+    // into the edit and multiply the delta preview, showing a total the save can't
+    // produce. The row is hidden here, but the value behind it still has to go.
+    setQty(1);
+    document.getElementById('formTitle').textContent = 'Edit call';
+    document.getElementById('submitBtn').textContent = 'Save changes';
+    document.getElementById('cancelBtn').style.display = 'inline-block';
+    updateDelta();
+    var formCard = document.getElementById('logCard');
+    if(formCard) formCard.scrollIntoView({behavior:'smooth', block:'start'});
+    else window.scrollTo({top:0, behavior:'smooth'});
+  }
 
   // ---------- month nav ----------
   document.getElementById('prevMonth').addEventListener('click', function(){ month = shiftMonth(month,-1); render(); });

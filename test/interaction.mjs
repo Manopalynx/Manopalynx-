@@ -463,6 +463,41 @@ await feature(browser, 'insurance is offered on a SIM and saved with it', seed(`
   return f;
 });
 
+// 26 (v8.2): a notes card's edit opens the log form exactly as the call log's edit does
+// for the same line; saving changes that line in place and keeps its note and callback.
+const formState = page => page.evaluate(() => {
+  const v = id => document.getElementById(id).value;
+  const on = id => document.getElementById(id).classList.contains('active');
+  return JSON.stringify({ title: document.getElementById('formTitle').textContent,
+    before: v('fBefore'), after: v('fAfter'), date: v('fDate'), note: v('fNote'), cb: v('fCbAt'),
+    product: (document.querySelector('#productChips .pchip.active') || {}).textContent,
+    sg: on('togSG'), ins: on('togIns') });
+});
+await feature(browser, "a notes card's edit loads the line as the call log's edit does, and saves in place",
+  seed(`put({ entries: [{ id:'n1', callId:'n1', date:DS, product:'Device', before:20, after:28, sg:true, ins:true,
+                          note:'Mrs Smith re contract', attempts:1,
+                          callbackAt: localDT(Date.now()+120*60000), loggedAt:Date.now() }]
+                .concat(filler(3, DS)) })`),
+  async page => {
+    const f = [];
+    await page.click('#entryList [data-act="edit"][data-id="n1"]');
+    const viaLog = await formState(page);
+    await page.click('#cancelBtn');
+    await page.click('#notesList [data-notecall="n1"]');
+    const viaNotes = await formState(page);
+    if (viaNotes !== viaLog) f.push(`form differs: log ${viaLog} / notes ${viaNotes}`);
+    if (!viaNotes.includes('"title":"Edit call"')) f.push('notes edit did not open the form for editing');
+    await page.fill('#fAfter', '33');
+    await page.click('#submitBtn'); await page.waitForTimeout(200);
+    const e = await stored(page);
+    const n1 = e.find(x => x.id === 'n1');
+    if (e.length !== 4) f.push(`${e.length} entries after save, expected 4`);
+    if (!n1 || n1.after !== 33) f.push(`line not updated in place (after = ${n1 && n1.after})`);
+    else if (n1.note !== 'Mrs Smith re contract' || !n1.callbackAt || n1.attempts !== 1)
+      f.push('note, callback or attempts lost on save');
+    return f;
+  });
+
 console.log('\n— the version on screen —');
 {
   const name = 'the header shows the version the source declares';
