@@ -483,7 +483,7 @@
         <button class="chip brass" id="backupBtn" title="Download a full backup file">Backup</button>
         <button class="chip" id="restoreBtn" title="Restore from a backup file">Restore</button>
         <input type="file" id="restoreFile" accept=".json,application/json" style="display:none">
-        <button class="chip brass" id="copySummary">Copy summary</button>
+        <button class="chip brass" id="summaryBtn">View summary</button>
         <button class="chip" id="exportBtn">Export</button>
       </div>
     </div>
@@ -525,6 +525,17 @@
     </div>
   </div>
 </div>
+<div id="summaryScrim" role="dialog" aria-modal="true" aria-labelledby="summaryTitle" style="position:fixed;inset:0;background:rgba(5,9,16,.72);z-index:200;display:none;align-items:center;justify-content:center;padding:20px">
+  <div style="background:var(--panel);border:1px solid var(--brass-dim);border-radius:14px;padding:20px;max-width:520px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.6)">
+    <h2 id="summaryTitle" style="font-size:16px;font-weight:700;margin-bottom:2px">Summary</h2>
+    <div class="mono" style="font-size:11px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin-bottom:14px">exactly what Copy puts on the clipboard</div>
+    <pre id="summaryText" class="mono" style="margin:0;padding:12px 14px;background:var(--ink);border:1px solid var(--line);border-radius:10px;font-size:13px;line-height:1.6;color:var(--text);white-space:pre-wrap;word-break:break-word;max-height:55vh;overflow:auto;user-select:text"></pre>
+    <div style="display:flex;gap:8px;margin-top:14px">
+      <button type="button" id="summaryCopy" class="pchip active" style="flex:1">Copy summary</button>
+      <button type="button" id="summaryClose" class="pchip" style="flex:1">Close &middot; Esc</button>
+    </div>
+  </div>
+</div>
 <div id="shortcutScrim" role="dialog" aria-modal="true" aria-labelledby="shortcutTitle">
   <div id="shortcutPanel">
     <h2 id="shortcutTitle">Keyboard shortcuts</h2>
@@ -553,7 +564,7 @@
 (function(){
   // The one place the version lives. Bump it with every change; the header reads it,
   // and test/interaction.mjs fails if the screen and this line disagree.
-  var LEDGER_VERSION = '9.8';
+  var LEDGER_VERSION = '9.9';
   document.getElementById('ledgerVersion').textContent = 'v' + LEDGER_VERSION;
   var STORE_KEY = 'uplift-ledger-v3';
   var entries = [], targets = {}, editId = null;
@@ -3394,7 +3405,7 @@
   });
 
 
-  // ---------- copy summary ----------
+  // ---------- month summary ----------
   function buildMonthSummary(){
     var me = entries.filter(function(e){return monthKey(e.date)===month;});
     var total=0, sumB=0, sumA=0, sgN=0, insN=0;
@@ -3448,24 +3459,58 @@
     undoDelete();
   });
 
-  document.getElementById('copySummary').addEventListener('click', function(){
-    var me = entries.filter(function(e){return monthKey(e.date)===month;});
-    var em=0; Object.keys(easy).forEach(function(k){ if(monthKey(k)===month) em+=easy[k]; });
-    if(!me.length && !em && !(spots[month]||[]).length){ toast('Nothing to summarise this month yet'); return; }
-    var text = buildMonthSummary();
+  // 46 (v9.9): the summary is shown before it is copied, so you can read what you are about
+  // to paste. The panel holds the text once; Copy copies that same string, so what you
+  // read is what lands on the clipboard. Read-only: edits there would be saved nowhere.
+  (function(){
+    var scrim = document.getElementById('summaryScrim'), pre = document.getElementById('summaryText'),
+        btn = document.getElementById('summaryCopy'), opener = document.getElementById('summaryBtn');
+    var shown = '';
+    var COPY = 'Copy summary';
+    function open(){
+      var me = entries.filter(function(e){return monthKey(e.date)===month;});
+      var em=0; Object.keys(easy).forEach(function(k){ if(monthKey(k)===month) em+=easy[k]; });
+      if(!me.length && !em && !(spots[month]||[]).length){ toast('Nothing to summarise this month yet'); return; }
+      shown = buildMonthSummary();
+      pre.textContent = shown;
+      document.getElementById('summaryTitle').textContent = monthLabelStr(month) + ' summary';
+      clearTimeout(btn._t); btn.textContent = COPY;
+      scrim.style.display = 'flex';
+      btn.focus();
+    }
+    function close(){ clearTimeout(btn._t); scrim.style.display = 'none'; opener.focus(); }
+    // the confirmation shows on the button, in the panel, where you are looking
+    function said(msg){
+      clearTimeout(btn._t); btn.textContent = msg;
+      btn._t = setTimeout(function(){ btn.textContent = COPY; }, 2000);
+    }
     function fallback(){
+      var ok = false;
       try{
         var ta=document.createElement('textarea');
-        ta.value=text; ta.style.position='fixed'; ta.style.opacity='0';
-        document.body.appendChild(ta); ta.focus(); ta.select();
-        document.execCommand('copy'); document.body.removeChild(ta);
-        toast('Summary copied');
-      }catch(e){ toast('Could not copy automatically'); }
+        ta.value=shown; ta.style.position='fixed'; ta.style.opacity='0';
+        scrim.appendChild(ta); ta.focus(); ta.select();
+        ok = document.execCommand('copy'); scrim.removeChild(ta);
+      }catch(e){ ok = false; }
+      btn.focus();
+      // execCommand reports failure by returning false, not by throwing
+      said(ok ? '✓ Copied' : 'Couldn’t copy — select the text and copy it');
     }
-    if(navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(text).then(function(){ toast('Summary copied'); }, fallback);
-    } else { fallback(); }
-  });
+    btn.addEventListener('click', function(){
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(shown).then(function(){ said('✓ Copied'); }, fallback);
+      } else { fallback(); }
+    });
+    opener.addEventListener('click', open);
+    document.getElementById('summaryClose').addEventListener('click', close);
+    scrim.addEventListener('click', function(ev){ if(ev.target===scrim) close(); });
+    // modal: Esc closes, and no other key reaches the page behind it — [ or ] there would
+    // change the month while this still showed the old one
+    scrim.addEventListener('keydown', function(ev){
+      if(ev.key==='Escape'){ ev.preventDefault(); close(); }
+      ev.stopPropagation();
+    });
+  })();
 
   // ---------- spotlight ----------
   document.getElementById('spotAdd').addEventListener('click', function(){

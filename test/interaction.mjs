@@ -1020,11 +1020,19 @@ await feature(browser, 'the note box says "Add call notes here"', null, async pa
 
 // 38 (v9.3): "Chalk" is the product (the tab title); the header line is the user's own
 // desk, from a name set once in settings, which also heads the copied summary.
+// Since v9.9 the summary opens in a panel and is copied from there. This reads it the
+// way the user does, and fails loudly if what the panel shows is not what was copied.
 async function summaryOf(page) {
   await page.evaluate(() => { window.__copied = null;
     navigator.clipboard.writeText = t => { window.__copied = t; return Promise.resolve(); }; });
-  await page.click('#copySummary'); await page.waitForTimeout(150);
-  return page.evaluate(() => window.__copied);
+  await page.click('#summaryBtn'); await page.waitForTimeout(100);
+  if (!await page.$eval('#summaryScrim', el => getComputedStyle(el).display !== 'none')) return null;
+  const shown = await page.textContent('#summaryText');
+  await page.click('#summaryCopy'); await page.waitForTimeout(150);
+  const copied = await page.evaluate(() => window.__copied);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(50);
+  if (shown !== copied) throw new Error(`the panel showed ${JSON.stringify(shown)} but copied ${JSON.stringify(copied)}`);
+  return copied;
 }
 await feature(browser, 'no name set: no desk line, and the summary heads with the month alone', seed(`put({ entries: filler(2, DS) })`), async page => {
   const f = [];
@@ -1271,6 +1279,70 @@ await feature(browser, 'S-S: editing keeps it, and turning it off takes amounts 
   e = (await stored(page))[0];
   if ('ss' in e || e.before !== 20 || e.after !== 30) f.push(`after turning S-S off: ${JSON.stringify(e)}`);
   return f;
+});
+
+// 46 (v9.9): "View summary" opens the summary in a panel; Copy there copies exactly
+// that text and says so on its own button; the panel stays open until you close it.
+const visible = (page, sel) => page.$eval(sel, el => getComputedStyle(el).display !== 'none');
+await feature(browser, 'View summary: the panel shows the month, Copy copies it and says so, and it stays open', ssMonth, async page => {
+  const f = [];
+  const label = (await page.textContent('#summaryBtn')).trim();
+  if (label !== 'View summary') f.push(`button reads "${label}"`);
+  await page.evaluate(() => { window.__copied = null;
+    navigator.clipboard.writeText = t => { window.__copied = t; return Promise.resolve(); }; });
+  await page.click('#summaryBtn'); await page.waitForTimeout(100);
+  if (!await visible(page, '#summaryScrim')) { f.push('no panel'); return f; }
+  const title = (await page.textContent('#summaryTitle')).trim();
+  const month = (await page.textContent('#monthLabel')).trim();
+  if (title !== month + ' summary') f.push(`title "${title}", month "${month}"`);
+  const shown = await page.textContent('#summaryText');
+  for (const line of ['Calls: 6 · Avg/call +£8.75', 'Conversion: 5 of 6 (83.3%)']) if (!shown.includes(line)) f.push(`panel lacks "${line}"`);
+  if (await page.evaluate(() => document.activeElement && document.activeElement.id) !== 'summaryCopy') f.push('Copy is not focused on opening');
+  await page.click('#summaryCopy'); await page.waitForTimeout(150);
+  if (await page.evaluate(() => window.__copied) !== shown) f.push('copied text differs from the panel');
+  const b = (await page.textContent('#summaryCopy')).trim();
+  if (b !== '✓ Copied') f.push(`after copying, button reads "${b}"`);
+  if (!await visible(page, '#summaryScrim')) f.push('panel closed itself after copying');
+  await page.waitForTimeout(2200);
+  const b2 = (await page.textContent('#summaryCopy')).trim();
+  if (b2 !== 'Copy summary') f.push(`2s later, button reads "${b2}"`);
+  // read-only: nothing in the panel takes typing
+  if (await page.$$eval('#summaryScrim input, #summaryScrim textarea, #summaryScrim [contenteditable]', x => x.length)) f.push('the panel has an editable field');
+  return f;
+});
+await feature(browser, 'View summary: Esc, clicking outside and Close all close it; [ does not change the month behind it', ssMonth, async page => {
+  const f = [];
+  const month = (await page.textContent('#monthLabel')).trim();
+  for (const [how, act] of [['Esc', () => page.keyboard.press('Escape')],
+                            ['outside', () => page.mouse.click(5, 5)],
+                            ['Close', () => page.click('#summaryClose')]]) {
+    await page.click('#summaryBtn'); await page.waitForTimeout(80);
+    if (how === 'Esc') {
+      await page.keyboard.press('['); await page.waitForTimeout(80);
+      if ((await page.textContent('#monthLabel')).trim() !== month) f.push('[ changed the month behind the panel');
+      if (!await visible(page, '#summaryScrim')) f.push('[ closed the panel');
+    }
+    await act(); await page.waitForTimeout(80);
+    if (await visible(page, '#summaryScrim')) f.push(`${how} did not close it`);
+    if (await page.evaluate(() => document.activeElement && document.activeElement.id) !== 'summaryBtn') f.push(`after ${how}, focus is not back on View summary`);
+  }
+  return f;
+});
+await feature(browser, 'View summary on an empty month: a toast, and no panel', seed(`put({})`), async page => {
+  await page.click('#summaryBtn'); await page.waitForTimeout(150);
+  const f = [];
+  if (await visible(page, '#summaryScrim')) f.push('a panel opened on an empty month');
+  const t = ((await page.textContent('#toast')) || '').trim();
+  if (t !== 'Nothing to summarise this month yet') f.push(`toast "${t}"`);
+  return f;
+});
+await feature(browser, 'View summary: when copying fails, the button says so instead of claiming it copied', ssMonth, async page => {
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('denied'));
+    document.execCommand = () => false; });
+  await page.click('#summaryBtn'); await page.waitForTimeout(80);
+  await page.click('#summaryCopy'); await page.waitForTimeout(150);
+  const b = (await page.textContent('#summaryCopy')).trim();
+  return /^Couldn’t copy/.test(b) ? [] : [`button reads "${b}"`];
 });
 
 {
