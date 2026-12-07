@@ -570,6 +570,49 @@ await feature(browser, 'the tab icon is embedded and decodes', null, async page 
   return r ? [r] : [];
 });
 
+// 33 (v8.5): a spotlight item's name, points and count can be edited in its row.
+// Fixture: iPhone 2 pts × 3 + Galaxy 1 pt × 1 = 7. Edited to 2.5 × 4: 10 + 1 = 11.
+const spotSeed = seed(`put({ spotlights: { [DS.slice(0,7)]: [
+  { id:'sA', name:'iPhone 16', points:2, count:3 }, { id:'sB', name:'Galaxy', points:1, count:1 } ] } })`);
+const spotState = page => page.evaluate(() => ({
+  total: document.getElementById('spotTotal').textContent,
+  items: JSON.parse(localStorage.getItem('uplift-ledger-v3')).spotlights }));
+await feature(browser, 'a spotlight item edits in place, and the total re-prices', spotSeed, async page => {
+  const f = [];
+  const t0 = (await spotState(page)).total;
+  if (t0 !== '7') f.push(`fixture total ${t0}, expected 7`);
+  await page.click('#spotList [data-act="sedit"][data-id="sA"]');
+  await page.fill('#spotEditName', 'iPhone 16 128GB');
+  await page.fill('#spotEditPts', '2.5');
+  await page.fill('#spotEditCount', '4');
+  await page.click('#spotList [data-act="ssave"]'); await page.waitForTimeout(150);
+  const st = await spotState(page);
+  const a = Object.values(st.items)[0].find(x => x.id === 'sA');
+  if (!a || a.name !== 'iPhone 16 128GB' || a.points !== 2.5 || a.count !== 4) f.push(`saved ${JSON.stringify(a)}`);
+  if (st.total !== '11') f.push(`total reads ${st.total}, expected 11`);
+  if (await page.$('#spotEditName')) f.push('edit row still open after save');
+  return f;
+});
+await feature(browser, 'a spotlight edit refuses a bad count, cancels with Esc, and survives a redraw', spotSeed, async page => {
+  const f = [];
+  await page.click('#spotList [data-act="sedit"][data-id="sA"]');
+  await page.fill('#spotEditCount', '2.5');
+  await page.click('#spotList [data-act="ssave"]'); await page.waitForTimeout(150);
+  let a = Object.values((await spotState(page)).items)[0].find(x => x.id === 'sA');
+  if (a.count !== 3) f.push(`a count of 2.5 was saved as ${a.count}`);
+  if (!(await page.$('#spotEditName'))) { f.push('a refused save closed the edit row'); return f; }
+  // a redraw from elsewhere keeps what is typed
+  await page.fill('#spotEditName', 'half typed');
+  await page.click('#easyInc'); await page.waitForTimeout(150);
+  const kept = await page.$eval('#spotEditName', i => i.value).catch(() => null);
+  if (kept !== 'half typed') f.push(`a redraw left the name box as ${JSON.stringify(kept)}`);
+  await page.focus('#spotEditName'); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  a = Object.values((await spotState(page)).items)[0].find(x => x.id === 'sA');
+  if (await page.$('#spotEditName')) f.push('Esc did not close the edit row');
+  if (a.name !== 'iPhone 16' || a.count !== 3) f.push(`Esc saved something: ${JSON.stringify(a)}`);
+  return f;
+});
+
 console.log('\n— the version on screen —');
 {
   const name = 'the header shows the version the source declares';
