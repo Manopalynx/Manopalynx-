@@ -371,22 +371,28 @@ async function roundTrip(browser) {
   await page.close();
 }
 
-// ---------- desktop notifications fire once, not once per reload ----------
-// Needs an init script to stand in for the Notification API before the page runs, so it
-// does not fit the scenario() shape either.
+// ---------- callbacks never touch desktop notifications (v9.8) ----------
+// They used to announce each callback time once on the desktop, and setting one asked
+// Edge for permission — which, opened from a file, it asked every time. Now nothing
+// asks: an overdue callback, a reload, a reschedule and setting a new one all leave the
+// Notification API alone, and the tab title carries the reminder.
 async function notifyOnce(browser) {
-  const name = 'an overdue callback is announced once, not again on every reload';
+  const name = 'callbacks never touch desktop notifications: due, reloaded, rescheduled, newly set';
   const page = await browser.newPage({ viewport: VIEWPORT });
   page.setDefaultTimeout(10000);
   const fails = [];
   await page.route(u => /^https?:/.test(u.href), r => r.abort());
   await page.addInitScript(() => {
-    window.__notif = 0;
+    window.__notif = 0; window.__asked = 0;
     function FakeNotification() { window.__notif++; }
-    FakeNotification.permission = 'granted';
-    FakeNotification.requestPermission = () => Promise.resolve('granted');
+    FakeNotification.permission = 'default';
+    FakeNotification.requestPermission = () => { window.__asked++; return Promise.resolve('default'); };
     window.Notification = FakeNotification;
   });
+  const touched = async when => {
+    const [n, a] = await page.evaluate(() => [window.__notif, window.__asked]);
+    if (n || a) fails.push(`${when}: ${n} shown, ${a} permission requests`);
+  };
   try {
     await page.goto(LEDGER, { waitUntil: 'domcontentloaded' });
     await page.evaluate(seed(`
@@ -396,27 +402,20 @@ async function notifyOnce(browser) {
     `));
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(700);
-    const first = await page.evaluate(() => window.__notif);
-    if (first !== 1) fails.push(`first load fired ${first} notifications, expected 1`);
-
+    await touched('overdue on load');
+    if (!/^📞 Callback due/.test(await page.title())) fails.push(`overdue: title "${await page.title()}"`);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(700);
-    const second = await page.evaluate(() => window.__notif);
-    if (second !== 0) fails.push(`reload re-announced it (${second} notifications), expected 0`);
-
-    // rescheduling must re-arm: a new time is genuinely new news
-    await page.evaluate(() => {
-      const raw = JSON.parse(localStorage.getItem('uplift-ledger-v3'));
-      const pad = n => String(n).padStart(2,'0');
-      const d = new Date(Date.now() - 5*60000);
-      raw.entries[0].callbackAt = d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+
-                                  'T'+pad(d.getHours())+':'+pad(d.getMinutes());
-      localStorage.setItem('uplift-ledger-v3', JSON.stringify(raw));
-    });
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(700);
-    const third = await page.evaluate(() => window.__notif);
-    if (third !== 1) fails.push(`a rescheduled callback fired ${third} notifications, expected 1`);
+    await touched('after a reload');
+    // set a new time from the notes card: the path that used to ask for permission
+    const inp = await page.$('#notesList [data-cbat="cb0"]');
+    if (!inp) fails.push('fixture: no callback field on the notes card');
+    else {
+      await inp.fill('2099-01-02T10:00'); await inp.dispatchEvent('change'); await page.waitForTimeout(300);
+      await touched('setting a callback');
+    }
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('uplift-ledger-v3')).entries[0]);
+    if ('notifiedFor' in stored) fails.push(`entry still carries notifiedFor: ${JSON.stringify(stored)}`);
   } catch (err) {
     fails.push('harness error: ' + String(err.message).split('\n')[0]);
   }
@@ -712,10 +711,19 @@ async function breakCheck(name, stateFn, fn) {
   const page = await browser.newPage({ viewport: VIEWPORT });
   await page.route(/^https?:/, r => r.abort());
   await page.addInitScript(() => {
+    // 45 (v9.8): the ledger must never touch desktop notifications. A stub that says
+    // 'default' would make any request show; this records one if it is ever made.
     window.__notes = [];
-    window.Notification = function (t, o) { window.__notes.push(t); };
-    window.Notification.permission = 'granted';
-    window.Notification.requestPermission = () => Promise.resolve('granted');
+    window.Notification = function (t, o) { window.__notes.push('shown: ' + t); };
+    window.Notification.permission = 'default';
+    window.Notification.requestPermission = () => { window.__notes.push('asked'); return Promise.resolve('default'); };
+    // every toast, in order, so a check can see one that has since been replaced
+    window.__toasts = [];
+    document.addEventListener('DOMContentLoaded', () => {
+      const t = document.getElementById('toast');
+      new MutationObserver(() => { const x = t.textContent.trim(); if (x && x !== window.__toasts[window.__toasts.length - 1]) window.__toasts.push(x); })
+        .observe(t, { childList: true, characterData: true, subtree: true });
+    });
   });
   // installed a second early and paused at T0: time then moves only when a check moves it
   await page.clock.install({ time: T0 - 1000 });
@@ -730,11 +738,15 @@ async function breakCheck(name, stateFn, fn) {
   let f = [];
   try { f = (await fn(page, read)) || []; } catch (err) { f.push('harness error: ' + String(err.message).split('\n')[0]); }
   f.push(...errs);
+  const notes = await page.evaluate(() => window.__notes.slice()).catch(() => []);
+  if (notes.length) f.push(`desktop notifications touched: ${JSON.stringify(notes)}`);
   if (f.length) { failed++; console.log(`FAIL  ${name}`); f.forEach(x => console.log(`        · ${x}`)); }
   else { passed++; console.log(` ok   ${name}`); }
   await page.close();
 }
 const MIN = 60000;
+const toastsOf = page => page.evaluate(() => window.__toasts.slice());
+const BASE = 'Chalk · Household Ledger';
 // The row redraws once a second, so a reading can trail the true figure by up to 1s
 // depending on where the tick falls. Compare with that tolerance, and no more.
 const secs = t => { const m = String(t).match(/^([+]?)(\d+):(\d\d):(\d\d)$/); if (!m) return NaN;
@@ -762,21 +774,29 @@ await breakCheck('break: reads right after the page was away (locked, asleep, cl
     const r = await read();
     return near(r.left, '1:15:00') && /on break/.test(r.state) ? [] : [`after reload: ${JSON.stringify(r)}`];
   });
-await breakCheck('break: warns at 5 minutes, then counts over in red, each notice once',
+await breakCheck('break: warns at 5 minutes, then counts over in red, each notice once, on the page and the tab',
   t => localStorage.setItem('uplift-ledger-break', JSON.stringify({ day: '2026-11-18', allowMs: 90*60000,
         usedMs: 84*60000, since: null })),
   async (page, read) => {
     const f = [];
-    await page.click('#breakToggle'); await page.clock.runFor(2 * MIN);   // 6 → 4 left
-    let notes = await page.evaluate(() => window.__notes.slice());
-    if (JSON.stringify(notes) !== '["5 minutes of break left"]') f.push(`at 4 left, notices: ${JSON.stringify(notes)}`);
-    await page.clock.runFor(5 * MIN);                                       // 1 over
+    const warnings = async () => (await toastsOf(page)).filter(x => /^5 minutes of break left|^Break allowance used/.test(x)).map(x => x.split(' \u2014')[0]);
+    if (await page.title() !== BASE) f.push(`6 left, paused: title "${await page.title()}"`);
+    await page.click('#breakToggle'); await page.clock.runFor(30000);
+    if (await page.title() !== BASE) f.push(`6 left, running: title "${await page.title()}"`);
+    // mid-minute, so the once-a-second redraw can't sit on a boundary: 3:30 left reads 4 min
+    await page.clock.runFor(120000);                                        // 6 → 3:30 left
+    if (JSON.stringify(await warnings()) !== '["5 minutes of break left"]') f.push(`at 3:30 left, toasts: ${JSON.stringify(await toastsOf(page))}`);
+    if (await page.title() !== '\u23F0 4 min break left \u2014 ' + BASE) f.push(`at 3:30 left: title "${await page.title()}"`);
+    await page.clock.runFor(4.5 * MIN);                                     // 3:30 left → 1 over
     const r = await read();
     if (!near(r.left, '+0:01:00') || !/over/.test(r.state)) f.push(`1 minute over: ${JSON.stringify(r)}`);
     if (await page.$eval('#breakLeft', el => getComputedStyle(el).color) !== 'rgb(222, 110, 92)') f.push('over is not red');
+    if (await page.title() !== '\u23F0 Break over \u2014 ' + BASE) f.push(`over: title "${await page.title()}"`);
     await page.clock.runFor(5 * MIN);
-    notes = await page.evaluate(() => window.__notes.slice());
-    if (JSON.stringify(notes) !== '["5 minutes of break left","Break allowance used"]') f.push(`notices: ${JSON.stringify(notes)}`);
+    if (JSON.stringify(await warnings()) !== '["5 minutes of break left","Break allowance used"]') f.push(`toasts: ${JSON.stringify(await toastsOf(page))}`);
+    // back from break: the tab is plain again
+    await page.click('#breakToggle'); await page.clock.runFor(1000);
+    if (await page.title() !== BASE) f.push(`after Back: title "${await page.title()}"`);
     return f;
   });
 await breakCheck('break: a new day starts full, keeps a changed allowance, drops a break left running',
@@ -883,10 +903,29 @@ await breakCheck('break: set back above 5 minutes, the warning comes again',
     await page.click('#breakToggle'); await page.clock.runFor(2 * MIN);   // 6 → 4 left: warned
     await typeLeft(page, '20');
     await page.clock.runFor(16 * MIN);                                      // 20 → 4 left
-    const notes = await page.evaluate(() => window.__notes.slice());
-    if (JSON.stringify(notes) !== '["5 minutes of break left","5 minutes of break left"]') f.push(`notices: ${JSON.stringify(notes)}`);
+    const warned = (await toastsOf(page)).filter(x => x.startsWith('5 minutes of break left')).length;
+    if (warned !== 2) f.push(`warned ${warned} times: ${JSON.stringify(await toastsOf(page))}`);
     return f;
   });
+
+// 45 (v9.8): no desktop notifications. The source names none, so nothing can ask Edge.
+{
+  const name = 'no desktop notifications: the source never names them';
+  const src = (await import('fs')).readFileSync(fileURLToPath(LEDGER), 'utf8');
+  const hits = src.split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => /\bNotification\b/.test(l));
+  if (hits.length) { failed++; console.log(`FAIL  ${name}`); hits.forEach(([n, l]) => console.log(`        · line ${n}: ${l.trim().slice(0, 100)}`)); }
+  else { passed++; console.log(` ok   ${name}`); }
+}
+await feature(browser, 'a callback due shows in the tab title; dismissing it clears the title', callbackSeed(-10), async page => {
+  const f = [];
+  await page.waitForTimeout(300);
+  if (await page.title() !== '\uD83D\uDCDE Callback due \u2014 ' + BASE) f.push(`due: title "${await page.title()}"`);
+  const x = await page.$('#callbackAlert [data-cbdismiss]');
+  if (!x) { f.push('fixture: no dismiss control found in the banner'); return f; }
+  await x.click(); await page.waitForTimeout(200);
+  if (await page.title() !== BASE) f.push(`dismissed: title "${await page.title()}"`);
+  return f;
+});
 
 // v8.9: every colour is named once in :root and used by name, so a colour setting can
 // recolour the whole page. Outside :root, only the chart may write a colour out by hand

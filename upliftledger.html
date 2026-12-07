@@ -553,7 +553,7 @@
 (function(){
   // The one place the version lives. Bump it with every change; the header reads it,
   // and test/interaction.mjs fails if the screen and this line disagree.
-  var LEDGER_VERSION = '9.7';
+  var LEDGER_VERSION = '9.8';
   document.getElementById('ledgerVersion').textContent = 'v' + LEDGER_VERSION;
   var STORE_KEY = 'uplift-ledger-v3';
   var entries = [], targets = {}, editId = null;
@@ -1838,11 +1838,18 @@
     var t = ms>=0 ? Math.ceil(ms/1000) : Math.floor(-ms/1000), h = Math.floor(t/3600), m = Math.floor(t%3600/60), sec = t%60;
     return h+':'+(m<10?'0':'')+m+':'+(sec<10?'0':'')+sec;
   }
-  function breakNotify(title, body){
-    try{
-      if(typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-      new Notification(title, { body: body, tag: 'break' });
-    }catch(err){}
+  // 45 (v9.8): no desktop notifications anywhere. Edge asked permission on every Start,
+  // and a file opened from disk may never keep the answer. The break warns on the page
+  // (a toast, the row's colour) and in the tab title instead, none of which asks for
+  // anything. None of them reaches you with the laptop locked; the count stays right.
+  var cbTitleDue = false;   // set by the callback banner
+  function renderTitle(){
+    var st = breakLoad(), left = st.allowMs - breakUsed(st, Date.now());
+    var t = BASE_TITLE;
+    if(st.since && left <= 0) t = '\u23F0 Break over \u2014 ' + BASE_TITLE;
+    else if(st.since && left <= BREAK_WARN_MS) t = '\u23F0 ' + Math.ceil(left/60000) + ' min break left \u2014 ' + BASE_TITLE;
+    else if(cbTitleDue) t = '\uD83D\uDCDE Callback due \u2014 ' + BASE_TITLE;
+    if(document.title !== t) document.title = t;
   }
   function renderBreak(){
     var st = breakLoad(), now = Date.now();
@@ -1863,12 +1870,13 @@
     tg.classList.toggle('active', !!st.since);
     // the two notices, once a day each, and only while a break is running
     if(st.since && !over && left<=BREAK_WARN_MS && !st.warned){
-      st.warned = true; breakSave(st); breakNotify('5 minutes of break left', 'Your break allowance runs out at '+
-        new Date(now+left).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+'.');
+      st.warned = true; breakSave(st); toast('5 minutes of break left \u2014 it runs out at '+
+        new Date(now+left).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}));
     }
     if(st.since && over && !st.overNotified){
-      st.overNotified = true; breakSave(st); breakNotify('Break allowance used', 'Today\u2019s break time has run out.');
+      st.overNotified = true; breakSave(st); toast('Break allowance used \u2014 you\u2019re now over');
     }
+    renderTitle();
   }
   // 44 (v9.7): the time left can be typed in — minutes (45), h:mm (0:45), or +5 / +0:05
   // for time over, written the way the row shows it. It sets how much has been used, so
@@ -1896,7 +1904,7 @@
   function breakToggle(){
     var st = breakLoad(), now = Date.now();
     if(st.since){ st.usedMs = breakUsed(st, now); st.since = null; }
-    else { st.since = now; requestNotifyPermission(); }
+    else { st.since = now; }
     breakSave(st); renderBreak();
   }
   // ---------- one day's figures ----------
@@ -1949,14 +1957,6 @@
   // ---------- callback scheduling helpers ----------
   var CALLBACK_WARN_MIN = 30;           // how far ahead the warning starts
   var dismissedCallbacks = {};          // session-only: banner dismissals
-  // Which callback time each entry has already been notified about. Stored on the entry
-  // rather than in a session map: a session map meant every reload re-announced every
-  // callback that was already overdue, so opening the ledger in the morning fired a
-  // desktop notification for each one you were on your way to dealing with.
-  // Keying it to the callbackAt value makes it self-invalidating — reschedule the call
-  // and the stored value no longer matches, so the new time is announced once.
-  function notifyKeyOf(e){ return e.callbackAt || ''; }
-  function alreadyNotified(e){ return (e.notifiedFor || '') === notifyKeyOf(e); }
 
   // Status of a note's scheduled callback: null | 'later' | 'soon' | 'overdue'
   var NO_ANSWER_AFTER = 3;   // attempts before an overdue callback reads as "no answer"
@@ -2207,7 +2207,7 @@
         var id = inp.getAttribute('data-cbat');
         var val = inp.value || null;
         entries = entries.map(function(x){ return x.id===id ? Object.assign({},x,{callbackAt:val}) : x; });
-        // notifiedFor still holds the OLD time, so the new one announces itself once
+        // a new time: let its banner show again even if the old one was dismissed
         delete dismissedCallbacks[id];
         saveData();
         renderCallbackAlert();   // safe: doesn't touch the notes list
@@ -2225,7 +2225,7 @@
         // you've deliberately rescheduled — the new priority order is the useful one
         releaseNoteOrder();
         render(); window.scrollTo(0,y);
-        if(val){ requestNotifyPermission(); toast('Callback set for '+fmtCallback(val)); }
+        if(val){ toast('Callback set for '+fmtCallback(val)); }
       });
     });
     // OK: taking focus off the field closes the calendar; its blur handler then saves,
@@ -2275,8 +2275,7 @@
           }
           return Object.assign({}, x, patch);
         });
-        // let the warning fire again against the new time; the notification re-arms
-        // on its own, because notifiedFor no longer matches the shifted callbackAt
+        // let the warning fire again against the new time
         delete dismissedCallbacks[id];
         // Anchor to the notes card rather than restoring the old scroll offset.
         // Logging an attempt moves the callback out of (or into) the due window, so
@@ -2316,7 +2315,7 @@
   }
 
 
-  // ---------- callback alerts (banner, tab title, desktop notification) ----------
+  // ---------- callback alerts (banner, tab title) ----------
   var BASE_TITLE = document.title;
 
   // Scrolling the notes card fully out of view means you've moved on, so the pinned
@@ -2340,23 +2339,6 @@
     }catch(err){ /* pin simply stays until an explicit release */ }
   })();
 
-  function requestNotifyPermission(){
-    try{
-      if(typeof Notification === 'undefined') return;
-      if(Notification.permission === 'default') Notification.requestPermission();
-    }catch(err){ /* blocked by policy — banner still works */ }
-  }
-  function fireNotification(e){
-    try{
-      if(typeof Notification === 'undefined') return;
-      if(Notification.permission !== 'granted') return;
-      new Notification('Callback due', {
-        body: String(e.note||'').slice(0,120),
-        tag: 'cb-'+e.id
-      });
-    }catch(err){ /* silently fall back to the banner */ }
-  }
-
   // Callbacks needing attention right now: due within the window, or already overdue.
   function dueCallbacks(){
     return outstandingNotes().filter(function(e){
@@ -2370,23 +2352,11 @@
     if(!el) return;
     var due = dueCallbacks();
 
-    // desktop notification once per callback time, and only once — see alreadyNotified
-    var marked = false;
-    due.forEach(function(e){
-      if(alreadyNotified(e)) return;
-      e.notifiedFor = notifyKeyOf(e);
-      marked = true;
-      fireNotification(e);
-    });
-    // persist the marks so a reload doesn't re-announce them; saveData() does not
-    // re-render, so this cannot loop back into here
-    if(marked) saveData();
-
-    // tab title — the bit most likely to catch you while you're in another window
+    // tab title — the bit most likely to catch you while you're in another window;
+    // a running break's warning takes the title first (see renderTitle)
     var undismissed = due.filter(function(e){ return !dismissedCallbacks[e.id]; });
-    document.title = undismissed.length
-      ? '\u23F0 Callback due \u2014 ' + BASE_TITLE
-      : BASE_TITLE;
+    cbTitleDue = undismissed.length > 0;
+    renderTitle();
 
     if(!undismissed.length){ el.style.display='none'; el.innerHTML=''; return; }
 
