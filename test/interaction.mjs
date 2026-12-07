@@ -498,6 +498,59 @@ await feature(browser, "a notes card's edit loads the line as the call log's edi
     return f;
   });
 
+// 27 (v8.3): a divider before each day in the calls list, with that day's calls and
+// Household. Clock pinned to Wed 18 Nov 2026 so the three days share a month whatever
+// day the suite runs. Expected figures worked by hand from the fixture:
+//   18 Nov: call A = Device 30→45 (+15) + SIM 10→18 (+8) = +23; no sale; SIM +8; SIM +7
+//           → 4 calls, +£38.00
+//   17 Nov: SIM 12→20 (+8); SIM 20→25 (+5); Device 40→35 (−5); internal → 4 calls, +£8.00
+//   16 Nov: Broadband 0→30 → 1 call, +£30.00
+// The two SIM runs either side of midnight are adjacent in the list; before v8.3 they
+// folded into one "SIM ×4 · 17 Nov – 18 Nov" row.
+{
+  const name = 'each day gets a divider with its calls and Household, and no row spans midnight';
+  const page = await browser.newPage({ viewport: VIEWPORT });
+  await page.route(/^https?:/, r => r.abort());
+  await page.clock.setFixedTime(new Date('2026-11-18T12:00:00'));
+  const errs = [];
+  page.on('pageerror', e => errs.push('threw: ' + e.message));
+  await page.goto(LEDGER, { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => {
+    const L = (id, cid, date, product, before, after, x = {}) =>
+      Object.assign({ id, callId: cid, date, product, before, after, loggedAt: 1 }, x);
+    const entries = [
+      L('d9a','cA','2026-11-18','Device',30,45), L('d9b','cA','2026-11-18','SIM',10,18),
+      L('d8','d8','2026-11-18','No sale',0,0),
+      L('d2','d2','2026-11-18','SIM',20,28), L('d1','d1','2026-11-18','SIM',15,22),
+      L('c9','c9','2026-11-17','SIM',12,20), L('c8','c8','2026-11-17','SIM',20,25),
+      L('c2','c2','2026-11-17','Device',40,35), L('c1','c1','2026-11-17','No sale',0,0,{internal:true}),
+      L('b1','b1','2026-11-16','Broadband',0,30)];
+    localStorage.setItem('uplift-ledger-v3', JSON.stringify({ schemaVersion:1, entries, targets:{}, spotlights:{},
+      easyLeads:{}, pctTargets:{}, planned:{}, noTarget:{} }));
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(250);
+  const fails = [];
+  const seps = await page.$$eval('#entryList .daySep', els => els.map(x => x.innerText.replace(/\s+/g, ' ').trim()));
+  const want = ['Wed 18 Nov · 4 calls +£38.00', 'Tue 17 Nov · 4 calls +£8.00', 'Mon 16 Nov · 1 call +£30.00'];
+  if (JSON.stringify(seps) !== JSON.stringify(want)) fails.push(`dividers ${JSON.stringify(seps)}, expected ${JSON.stringify(want)}`);
+  const rows = await page.$$eval('#entryList > *', els => els.map(x => x.innerText.replace(/\s+/g, ' ').trim()));
+  const spanning = rows.filter(r => /\d+ \w{3} – \d+ \w{3}/.test(r));
+  if (spanning.length) fails.push(`rows spanning days: ${JSON.stringify(spanning)}`);
+  // every row sits under its own day's divider
+  const order = await page.$$eval('#entryList > *', els => els.map(x =>
+    x.classList.contains('daySep') ? 'D' + x.getAttribute('data-day').slice(8) : (x.innerText.match(/(\d+) Nov/) || [, '?'])[1]));
+  let cur = null;
+  for (const o of order) { if (o[0] === 'D') cur = o.slice(1); else if (String(o).padStart(2, '0') !== cur) fails.push(`a ${o} Nov row sits under ${cur} Nov`); }
+  // the today strip and today's divider are the same figure
+  const strip = await page.$eval('#todayBody', el => el.innerText.replace(/\s+/g, ' '));
+  if (!strip.includes('+£38.00') || !/\b4 Calls\b/i.test(strip)) fails.push(`today strip reads "${strip}", expected +£38.00 and 4 calls`);
+  fails.push(...errs);
+  if (fails.length) { failed++; console.log(`FAIL  ${name}`); fails.forEach(f => console.log(`        · ${f}`)); }
+  else { passed++; console.log(` ok   ${name}  [${seps.length} dividers, ${order.length - seps.length} rows]`); }
+  await page.close();
+}
+
 console.log('\n— the version on screen —');
 {
   const name = 'the header shows the version the source declares';

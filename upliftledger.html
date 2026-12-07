@@ -84,6 +84,9 @@
   .entry .acts{display:flex;gap:6px}
   .entry .acts button{background:none;border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:11px;font-family:'IBM Plex Mono',monospace;cursor:pointer}
   .entry .acts .edit{color:var(--muted)}
+  .daySep{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:10px;padding:0 2px 4px;border-bottom:1px solid var(--line);font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted);letter-spacing:.04em}
+  .daySep:first-child{margin-top:0}
+  .daySep .daySepTotal{font-weight:600}
   .entry .acts .del{color:var(--down)}
   #empty{color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:13px;text-align:center;padding:24px 0}
   .star{color:var(--brass);font-size:11px;font-family:'IBM Plex Mono',monospace}
@@ -501,7 +504,7 @@
 (function(){
   // The one place the version lives. Bump it with every change; the header reads it,
   // and test/interaction.mjs fails if the screen and this line disagree.
-  var LEDGER_VERSION = '8.2';
+  var LEDGER_VERSION = '8.3';
   document.getElementById('ledgerVersion').textContent = 'v' + LEDGER_VERSION;
   var STORE_KEY = 'uplift-ledger-v3';
   var entries = [], targets = {}, editId = null;
@@ -1458,14 +1461,27 @@
       if(!one){ groups.push({type:'call', cid:cid, items:items}); return; }
       var kind = stackKind(one);
       var lastG = groups[groups.length-1];
-      if(lastG && lastG.type==='stack' && lastG.kind===kind){ lastG.items.push(one); return; }
+      // a stack never spans midnight: the day divider has to sit between days
+      if(lastG && lastG.type==='stack' && lastG.kind===kind && lastG.items[0].date===one.date){ lastG.items.push(one); return; }
       var sd = one.date;
       var n = stackSeq[sd] || 0;
       stackSeq[sd] = n + 1;
       groups.push({type:'stack', kind:kind, items:[one], seq:n});
     });
     function sdate(x){ return new Date(x+'T00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'}); }
+    var lastDay = null;
     groups.forEach(function(g){
+      var gDay = g.items[0].date;
+      if(gDay!==lastDay){
+        lastDay = gDay;
+        var fig = dayFigures(gDay);
+        var sep = document.createElement('div');
+        sep.className = 'daySep'; sep.setAttribute('data-day', gDay);
+        sep.innerHTML = '<span>'+new Date(gDay+'T00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})+
+          ' · '+fig.calls+' call'+(fig.calls===1?'':'s')+'</span>'+
+          '<span class="daySepTotal" style="color:'+(fig.total>0?'var(--brass)':(fig.total<0?'#DE6E5C':'var(--muted)'))+'">'+gbp(fig.total,true)+'</span>';
+        list.appendChild(sep);
+      }
       if(g.type==='call'){
         var items = g.items;
         var callTotal = items.reduce(function(a,e){return a+(e.after-e.before);},0);
@@ -1524,6 +1540,21 @@
     renderCallbackAlert();
   }
 
+  // ---------- one day's figures ----------
+  // Household (every line's after minus before, downgrades included), calls (distinct
+  // calls, no-sales and internal included) and calls with a sale. The today strip and
+  // every day divider in the call list read this, so the two cannot disagree.
+  function dayFigures(dk){
+    var total=0, callSet={}, saleCallSet={};
+    entries.forEach(function(e){
+      if(e.date!==dk) return;
+      total += (e.after-e.before);
+      var cid=callIdOf(e); callSet[cid]=1;
+      if((e.product||'Other')!=='No sale') saleCallSet[cid]=1;
+    });
+    return { total: total, calls: Object.keys(callSet).length, sales: Object.keys(saleCallSet).length };
+  }
+
   // ---------- today strip + notes/callbacks ----------
   function renderTodayStrip(){
     var strip = document.getElementById('todayStrip');
@@ -1532,14 +1563,7 @@
     var leadsToday = easy[tk]||0;
     var isEmpty = (!td.length && !leadsToday);
 
-    var total=0, callSet={}, saleCallSet={};
-    td.forEach(function(e){
-      total += (e.after-e.before);
-      var cid=callIdOf(e); callSet[cid]=1;
-      if((e.product||'Other')!=='No sale') saleCallSet[cid]=1;
-    });
-    var calls=Object.keys(callSet).length;
-    var sales=Object.keys(saleCallSet).length;
+    var fig = dayFigures(tk), total = fig.total, calls = fig.calls, sales = fig.sales;
     var convTxt = calls ? (Math.round(sales/calls*1000)/10)+'%' : '—';
 
     var d = new Date(tk+'T00:00:00');

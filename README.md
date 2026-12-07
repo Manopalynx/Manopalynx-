@@ -89,7 +89,9 @@ Covered by the test suite: the data-safety path (backup restores losslessly, dam
 rows cannot crash the export or read as £0.00, failed writes are loud), and the
 interaction paths that were moving content mid-tap.
 
-**Not covered: any of the arithmetic.** Nothing verifies that "3 more needed (7 of 41
+**Covered since v8.3: one figure** — a day's Household and call count, shared by the today
+strip and the calls list's day dividers, asserted against a three-day fixture worked by
+hand. **Not covered: the rest of the arithmetic.** Nothing verifies that "3 more needed (7 of 41
 calls)" is the right number, nor the Scam Guard shortfall against Device/SIM lines, the
 household percentage, the conversion rate, the pace projection, or the CSV totals row.
 Those read as sound, but so did everything in the list above. A wrong figure there does
