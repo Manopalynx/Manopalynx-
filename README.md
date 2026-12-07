@@ -99,10 +99,13 @@ interaction paths that were moving content mid-tap.
 
 **Covered since v8.3: one figure** — a day's Household and call count, shared by the today
 strip and the calls list's day dividers, asserted against a three-day fixture worked by
-hand. **Not covered: the rest of the arithmetic.** Nothing verifies that "3 more needed (7 of 41
-calls)" is the right number, nor the Scam Guard shortfall against Device/SIM lines, the
-household percentage, the conversion rate, the pace projection, or the CSV totals row.
-Those read as sound, but so did everything in the list above. A wrong figure there does
+hand. **Since v9.6, one small month** — seven lines, including S-S (a SIM deal done by
+text: a sale and a conversion with no Household value, left out of Avg / call and the
+Scam Guard base) — pins the headline, Household %, conversion, Avg / call, the SG rate
+and its headroom line, and the summary's lines, to figures worked by hand. **Not covered:
+the rest of the arithmetic.** Nothing verifies the "n more needed" wording at scale, the
+Broadband and Easy-lead shortfalls, the pace projection, or the CSV totals row; and seven
+lines on one day is a fixture, not a month of real entries. Those read as sound, but so did everything in the list above. A wrong figure there does
 not crash, jump, or warn — it just quietly reports the wrong thing all month. This is
 the most valuable place to spend the next effort: hand-calculate a month of expected
 figures and assert the app produces them.

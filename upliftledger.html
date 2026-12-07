@@ -286,6 +286,7 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button type="button" class="pchip" id="togSG">Scam Guard (SG)</button>
           <button type="button" class="pchip" id="togIns">Insurance</button>
+          <button type="button" class="pchip" id="togSS" style="display:none" title="Deal done by text: counts as a SIM sale, with no Household value">S-S</button>
         </div>
       </div>
       <div class="full" id="internalRow" style="display:none">
@@ -551,7 +552,7 @@
 (function(){
   // The one place the version lives. Bump it with every change; the header reads it,
   // and test/interaction.mjs fails if the screen and this line disagree.
-  var LEDGER_VERSION = '9.5';
+  var LEDGER_VERSION = '9.6';
   document.getElementById('ledgerVersion').textContent = 'v' + LEDGER_VERSION;
   var STORE_KEY = 'uplift-ledger-v3';
   var entries = [], targets = {}, editId = null;
@@ -599,7 +600,16 @@
   }
   var qty = 1;
   var product = 'Device';
-  var sg = false, ins = false, intl = false;
+  var sg = false, ins = false, intl = false, ss = false;
+  // S-S (v9.6): a SIM deal the customer completes by text. It counts as a SIM sale and
+  // a conversion, but nobody can see the bill, so it carries no Household value, stays
+  // out of Avg / call, and can't carry Scam Guard or Insurance — nor count in their base.
+  function isSS(e){ return !!e.ss && (e.product||'Other')==='SIM'; }
+  // the lines Scam Guard is scored against: Device and SIM, as work scores it
+  function sgCounts(e){ var p = e.product||'Other'; return (p==='Device' || p==='SIM') && !isSS(e); }
+  // a sale call whose uplift is known: the base for Avg / call
+  function upliftKnown(e){ return (e.product||'Other')!=='No sale' && !isSS(e); }
+  function setSS(v){ ss=v; var b=document.getElementById('togSS'); if(b){ b.classList.toggle('active',v); b.textContent=(v?'✓ ':'')+'S-S'; } layoutAmounts(); }
   function setSG(v){ sg=v; var b=document.getElementById('togSG'); b.classList.toggle('active',v); b.textContent=(v?'✓ ':'')+'Scam Guard (SG)'; }
   function setIns(v){ ins=v; var b=document.getElementById('togIns'); b.classList.toggle('active',v); b.textContent=(v?'✓ ':'')+'Insurance'; }
   function setIntl(v){ intl=v; var b=document.getElementById('togInt'); if(b){ b.classList.toggle('active',v); b.textContent=(v?'✓ ':'')+'Internal call'; } }
@@ -648,20 +658,28 @@
   }
   function setQty(n){ qty=Math.max(1,n); document.getElementById('qtyVal').textContent=qty;
     var h=document.getElementById('qtyHint'); h.textContent = qty>1 ? (qty+'× '+product+(sg?' · SG':'')+(ins?' · Ins':'')) : ''; updateDelta(); }
+  // which fields the current product shows: a no-sale and an S-S have no amounts,
+  // and an S-S can't carry Scam Guard or Insurance
+  function layoutAmounts(){
+    var noAmounts = (product==='No sale') || (product==='SIM' && ss);
+    var addOk = (product==='Device' || product==='SIM') && !ss;
+    document.getElementById('togSG').style.display = addOk ? '' : 'none';
+    document.getElementById('togIns').style.display = addOk ? '' : 'none';
+    document.getElementById('togSS').style.display = product==='SIM' ? '' : 'none';
+    if(!addOk){ setSG(false); setIns(false); }
+    document.getElementById('afterWrap').style.display = noAmounts ? 'none' : '';
+    document.getElementById('beforeWrap').style.display = noAmounts ? 'none' : '';
+    document.querySelector('.delta-preview').style.display = noAmounts ? 'none' : 'flex';
+  }
   function setProduct(p){
     if(PRODUCTS.indexOf(p)===-1) p='Other';
     product = p;
     document.querySelectorAll('#productChips .pchip').forEach(function(x){ x.classList.toggle('active', x.getAttribute('data-p')===p); });
     var sgOk = (p==='Device'||p==='SIM');
-    var insOk = (p==='Device'||p==='SIM');
     document.getElementById('addonRow').style.display = sgOk ? '' : 'none';
-    document.getElementById('togIns').style.display = insOk ? '' : 'none';
-    if(!sgOk) setSG(false);
-    if(!insOk) setIns(false);
+    if(p!=='SIM') setSS(false);
     var noSale = (p==='No sale');
-    document.getElementById('afterWrap').style.display = noSale ? 'none' : '';
-    // a no-sale doesn't move anyone's bill, so there's nothing to record
-    document.getElementById('beforeWrap').style.display = noSale ? 'none' : '';
+    layoutAmounts();
     document.getElementById('beforeLabel').textContent = 'Paying before (£/mo)';
     // Broadband is always a new line, so nothing is being paid before it — prefill 0
     // to save a step. Only fills an EMPTY field, so it never clobbers a typed value,
@@ -674,7 +692,6 @@
         bf.value = ''; bbAutoZero = false; updateDelta();
       }
     }
-    document.querySelector('.delta-preview').style.display = noSale ? 'none' : 'flex';
     document.getElementById('internalRow').style.display = noSale ? '' : 'none';
     if(!noSale) setIntl(false);
     var ai = document.getElementById('addItemBtn');
@@ -1171,7 +1188,7 @@
       if((e.product||'Other')!=='No sale'){ sumB += e.before; sumA += e.after; }
       callSet[callIdOf(e)] = 1;
       var p = e.product||'Other'; cnt[p] = (cnt[p]||0)+1;
-      if(p==='Device' || p==='SIM') sgEligible++;
+      if(sgCounts(e)) sgEligible++;
       if(e.sg) sgN++;
     });
     var calls = Object.keys(callSet).length;
@@ -1199,16 +1216,18 @@
     var me = entries.filter(function(e){return monthKey(e.date)===month;})
                     .sort(function(a,b){ if(a.date!==b.date) return a.date<b.date?1:-1; return a.id<b.id?1:-1; });
     var total=0, sumB=0, sumA=0, best=null;
-    var callSet={}, saleCallSet={};
+    var callSet={}, saleCallSet={}, avgCallSet={};
     me.forEach(function(e){
       var d=e.after-e.before; total+=d;
       if((e.product||'Other')!=='No sale'){ sumB+=e.before; sumA+=e.after; }
       var cid=callIdOf(e); callSet[cid]=1;
       if((e.product||'Other')!=='No sale') saleCallSet[cid]=1;
+      if(upliftKnown(e)) avgCallSet[cid]=1;
       if(!best || d>best.d) best={e:e,d:d};
     });
     var callCount=Object.keys(callSet).length;
     var saleCallN=Object.keys(saleCallSet).length;
+    var avgCallN=Object.keys(avgCallSet).length;
 
     // conversion rate: calls with at least one real sale / all calls (internal calls
     // are No-sale calls, so they count in the denominator but never as conversions —
@@ -1227,7 +1246,7 @@
     var h = document.getElementById('headlineTotal');
     h.textContent = gbp(total,true); h.className = total<0?'neg':''; h.classList.toggle('mono',true);
     document.getElementById('stCalls').textContent = callCount;
-    document.getElementById('stAvg').textContent = gbp(saleCallN? total/saleCallN : 0, true);
+    document.getElementById('stAvg').textContent = gbp(avgCallN? total/avgCallN : 0, true);
     var pct = sumB>0 ? sumA/sumB*100 : null;
     document.getElementById('stRate').textContent = pct===null ? '—' : pct.toFixed(1)+'%';
 
@@ -1239,7 +1258,9 @@
     var bbTot = cnt['Broadband']||0;
     if(dsoN) chips += '<div class="pb count" style="border-color:var(--brass-dim)"><span class="n">Transactions</span><span class="v" style="color:var(--brass)">×'+dsoN+'</span></div>';
     if(bbTot) chips += '<div class="pb count" style="border-color:var(--brass-dim)"><span class="n">Broadband</span><span class="v" style="color:var(--brass)">×'+bbTot+'</span></div>';
+    var ssN = me.filter(isSS).length;
     ['Device','SIM','Other'].forEach(function(pp){ if(cnt[pp]) chips += '<div class="pb count"><span class="n">'+pp+'</span><span class="v" style="color:var(--text)">×'+cnt[pp]+'</span></div>'; });
+    if(ssN) chips += '<div class="pb count"><span class="n">of which S-S</span><span class="v" style="color:var(--text)">×'+ssN+'</span></div>';
     var sgN=0, insN=0;
     me.forEach(function(e){ if(e.sg) sgN++; if(e.ins) insN++; });
     if(sgN) chips += '<div class="pb count"><span class="n">SG</span><span class="v" style="color:var(--text)">×'+sgN+'</span></div>';
@@ -1285,7 +1306,7 @@
     // those lines, not against every call — matching how work scores it. Note this
     // counts lines rather than calls: a family upgrade of three SIMs is three
     // chances to attach SG, and should count as three.
-    var sgBase = (cnt['Device']||0) + (cnt['SIM']||0);
+    var sgBase = me.filter(sgCounts).length;
     // last-month comparison: only fair once this month has enough calls, since these
     // are ratios and swing wildly on low volume
     var MIN_CALLS_FOR_COMPARE = 10;
@@ -1567,7 +1588,7 @@
       var div = document.createElement('div');
       div.className = 'entry' + (isBest?' best':'');
       var noSale = (e.product||'Other')==='No sale';
-      var nums = noSale ? '' : '<div class="nums"><span class="dim">'+gbp(e.before)+'</span><span class="dim"> → </span><span>'+gbp(e.after)+'</span><span class="d '+(d>=0?'up':'dn')+'">'+gbp(d,true)+'</span></div>';
+      var nums = noSale ? '' : isSS(e) ? '<div class="nums"><span class="d" style="color:var(--muted)" title="Done by text: no Household value">\u2014</span></div>' : '<div class="nums"><span class="dim">'+gbp(e.before)+'</span><span class="dim"> → </span><span>'+gbp(e.after)+'</span><span class="d '+(d>=0?'up':'dn')+'">'+gbp(d,true)+'</span></div>';
       var noteBtn = '';
       if(e.note && String(e.note).trim()){
         noteBtn = e.noteDone
@@ -1579,6 +1600,7 @@
           '<div class="name">'+esc(e.product||'Other')+(isBest?' <span class="star">★ best</span>':'')+'</div>'+
           '<div class="meta">'+ new Date(e.date+'T00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'}) +
             (e.internal? ' <span style="color:var(--info)">· Internal</span>':'') +
+            (isSS(e)? ' <span class="ptag">· S-S</span>':'') +
             (e.sg? ' <span class="ptag">· SG</span>':'') + (e.ins? ' <span class="ptag">· Insurance</span>':'') +
             (e.note? ' · <span style="'+(e.noteDone?'opacity:.5;text-decoration:line-through':'')+'">'+esc(e.note)+'</span>'+noteBtn:'') +'</div>'+
         '</div>'+
@@ -1601,7 +1623,7 @@
     // and survives an item being deleted from inside it.
     function stackKind(e){
       var p = e.product||'Other';
-      return (p==='No sale' && e.internal) ? 'Internal' : p;
+      return (p==='No sale' && e.internal) ? 'Internal' : isSS(e) ? 'SIM · S-S' : p;
     }
     var stackSeq = {};
     callOrder.forEach(function(cid){
@@ -1656,6 +1678,7 @@
       head2.style.borderStyle='dashed'; head2.style.cursor='pointer';
       var kind = g.kind || 'No sale';
       var nonSale = (kind==='No sale' || kind==='Internal');
+      var noTotal = nonSale || kind==='SIM · S-S';
       var stackTotal = g.items.reduce(function(a,e){ return a+(e.after-e.before); },0);
       var cntCol = kind==='Internal' ? 'var(--internal)' : (kind==='No sale' ? 'var(--down)' : 'var(--brass)');
       // keep the best-call marker visible even when its row is collapsed inside a stack
@@ -1674,7 +1697,7 @@
           '<div class="meta">'+range+addons+'</div>'+
         '</div>'+
         '<span class="mono" style="font-size:11px;color:var(--muted)">'+
-          (nonSale ? '' : '<span style="color:'+(stackTotal>=0?'var(--brass)':'var(--down)')+';font-weight:600;margin-right:8px">'+gbp(stackTotal,true)+'</span>')+
+          (noTotal ? '' : '<span style="color:'+(stackTotal>=0?'var(--brass)':'var(--down)')+';font-weight:600;margin-right:8px">'+gbp(stackTotal,true)+'</span>')+
           (open?'▾ collapse':'tap to expand ▸')+
         '</span>';
       list.appendChild(head2);
@@ -2596,7 +2619,7 @@
     // cleared before setProduct, which now consults editId to decide whether the
     // quantity row is shown — leaving it set would hide the row for the next call
     editId = null;
-    setProduct('Device'); setSG(false); setIns(false); setIntl(false); setQty(1);
+    setProduct('Device'); setSG(false); setIns(false); setIntl(false); setSS(false); setQty(1);
     document.getElementById('formTitle').textContent = 'Log a call';
     updateSubmitLabel();
     document.getElementById('cancelBtn').style.display = 'none';
@@ -2623,7 +2646,7 @@
   var DUP_WINDOW_MS = 90000;
   var dupBypass = false;     // set by the toast action so the retry skips the check
   function sigOf(it, date){
-    return [date, it.product, it.before, it.after, !!it.sg, !!it.ins].join('|');
+    return [date, it.product, it.before, it.after, !!it.sg, !!it.ins, !!it.ss].join('|');
   }
   // returns the matching entry, or null
   //
@@ -2659,14 +2682,26 @@
     }
     return null;
   }
+  // one saved line from a form item: S-S is only written when it is on, so ordinary
+  // rows keep the shape they have always had
+  function lineOf(it){
+    var l = {product:it.product, before:it.before, after:it.after, sg:it.sg, ins:it.ins};
+    if(it.ss) l.ss = true;
+    return l;
+  }
   function formItem(){
     var f = readForm();
     if(f.product==='No sale'){
       // no transaction happened, so there are no amounts to record
       f.before = 0; f.after = 0;
     }
+    var bySS = (f.product==='SIM' && ss);
+    // done by text: the bill can't be seen, so there are no amounts to record
+    if(bySS){ f.before = 0; f.after = 0; }
     if(isNaN(f.before) || isNaN(f.after)) return null;
-    return {product:f.product, before:f.before, after:f.after, sg:f.sg, ins:f.ins};
+    var it = {product:f.product, before:f.before, after:f.after, sg:f.sg, ins:f.ins};
+    if(bySS) it.ss = true;
+    return it;
   }
   function renderPending(){
     var box = document.getElementById('pendingBox');
@@ -2678,9 +2713,11 @@
       var d = (it.after-it.before)*q;
       html += '<div style="display:flex;align-items:center;gap:8px;font-family:\'IBM Plex Mono\',monospace;font-size:12px;margin-bottom:6px">'+
         '<span style="flex:1"><span style="color:var(--text)">'+(q>1?q+'\u00d7 ':'')+esc(it.product)+'</span>'+
+        (it.ss?' <span style="color:var(--brass-dim)">\u00b7 S-S</span>':'')+
         (it.sg?' <span style="color:var(--brass-dim)">\u00b7 SG</span>':'')+(it.ins?' <span style="color:var(--brass-dim)">\u00b7 Insurance</span>':'')+
+        (it.ss ? '</span><span style="color:var(--muted)">\u2014</span>' :
         '<span style="color:var(--muted)"> \u00b7 '+gbp(it.before)+'\u2192'+gbp(it.after)+'</span></span>'+
-        '<span style="color:'+(d>=0?'var(--brass)':'var(--down)')+';font-weight:600">'+gbp(d,true)+'</span>'+
+        '<span style="color:'+(d>=0?'var(--brass)':'var(--down)')+';font-weight:600">'+gbp(d,true)+'</span>')+
         '<button data-pdel="'+i+'" style="background:none;border:1px solid var(--line);color:var(--down);border-radius:6px;padding:2px 7px;font-size:11px;font-family:\'IBM Plex Mono\',monospace;cursor:pointer">\u2715</button></div>';
     });
     box.innerHTML = html;
@@ -2701,6 +2738,7 @@
   });
   document.getElementById('togSG').addEventListener('click', function(){ setSG(!sg); setQty(qty); });
   document.getElementById('togIns').addEventListener('click', function(){ setIns(!ins); setQty(qty); });
+  document.getElementById('togSS').addEventListener('click', function(){ setSS(!ss); setQty(qty); });
   document.getElementById('togInt').addEventListener('click', function(){ setIntl(!intl); });
   document.getElementById('togCb').addEventListener('click', function(){ setCb(!cbOn); });
   // ---------- colours panel ----------
@@ -2813,7 +2851,7 @@
     if(!it || product==='No sale'){ toast('Enter both amounts first'); return; }
     it.qty = Math.max(1, qty);
     pending.push(it);
-    setProduct('Device'); setSG(false); setIns(false); setQty(1);
+    setProduct('Device'); setSG(false); setIns(false); setSS(false); setQty(1);
     document.getElementById('fBefore').value=''; document.getElementById('fAfter').value='';
     updateDelta(); renderPending();
   });
@@ -2858,12 +2896,17 @@
       // find the call this edited item belongs to, so any added items join the same call
       var origEntry = entries.find(function(e){return e.id===editId;});
       var cId = origEntry ? callIdOf(origEntry) : uid();
-      entries = entries.map(function(e){ return e.id===editId ? Object.assign({},e,eit,{callId:cId,date:f.date,note:f.note,callbackAt:f.cbAt,internal:(f.product==='No sale'&&f.internal)}) : e; });
+      entries = entries.map(function(e){
+        if(e.id!==editId) return e;
+        var row = Object.assign({},e,eit,{callId:cId,date:f.date,note:f.note,callbackAt:f.cbAt,internal:(f.product==='No sale'&&f.internal)});
+        if(!eit.ss) delete row.ss;   // turned off, or no longer a SIM
+        return row;
+      });
       // attach any items sitting in the pending tray as new entries in the same call
       var addedUnits = 0;
       if(pending.length){
         var extras = [];
-        pending.forEach(function(it){ var q=Math.max(1,it.qty||1); for(var k=0;k<q;k++){ extras.push({product:it.product,before:it.before,after:it.after,sg:it.sg,ins:it.ins}); } });
+        pending.forEach(function(it){ var q=Math.max(1,it.qty||1); for(var k=0;k<q;k++){ extras.push(lineOf(it)); } });
         addedUnits = extras.length;
         // insert the new rows right after the edited entry so they stay grouped
         var idx = entries.findIndex(function(e){return e.id===editId;});
@@ -2898,7 +2941,7 @@
     }
     dupBypass = false;
     var items = [];
-    lines.forEach(function(it){ var q=Math.max(1,it.qty||1); for(var k=0;k<q;k++) items.push({product:it.product,before:it.before,after:it.after,sg:it.sg,ins:it.ins}); });
+    lines.forEach(function(it){ var q=Math.max(1,it.qty||1); for(var k=0;k<q;k++) items.push(lineOf(it)); });
     var callId = uid();
     var internal = (f.product==='No sale' && f.internal);
     var nowStamp = Date.now();
@@ -2914,6 +2957,7 @@
       hitFive = (f.date===todayISO() && easy[f.date]%5===0);
     }
     var baseMsg = items.length>1 ? ('Logged '+items.length+' sales \u00b7 '+gbp(callTotal,true)+'/mo')
+                                 : items[0].ss ? 'Logged SIM \u00b7 S-S'
                                  : (callTotal>0?'Logged '+gbp(callTotal,true)+'/mo':'Call logged');
     var hitT = crossedTarget(monthKey(f.date), preTot);
     toast(baseMsg + (gotLead ? ' \u00b7 +1 easy lead' : '') + (hitT ? ' \u00b7 \uD83C\uDFAF Monthly target hit' : ''));
@@ -3120,7 +3164,7 @@
     setEL(false);
     var elB = document.getElementById('togEL'); if(elB) elB.style.display='none';
     setProduct(e.product||'Other');
-    setSG(!!e.sg); setIns(!!e.ins); setIntl(!!e.internal);
+    setSS(isSS(e)); setSG(!!e.sg); setIns(!!e.ins); setIntl(!!e.internal);
     // A quantity left on the stepper from an unlogged call would otherwise survive
     // into the edit and multiply the delta preview, showing a total the save can't
     // produce. The row is hidden here, but the value behind it still has to go.
@@ -3168,13 +3212,13 @@
       : Object.keys(spots).some(function(k){return (spots[k]||[]).length>0;});
     if(!rows.length && !hasSpots){ toast('Nothing to export yet'); return; }
     var q = function(s){ return '"'+String(s==null?'':s).replace(/"/g,'""')+'"'; };
-    var lines = ['Date,Call,Product,Before (£/mo),After (£/mo),Household (£/mo),SG,Insurance,Internal,Note'];
+    var lines = ['Date,Call,Product,Before (£/mo),After (£/mo),Household (£/mo),SG,Insurance,Internal,Note,S-S'];
     var total = 0;
     rows.forEach(function(e){
       var d = e.after-e.before; total+=d;
-      lines.push([e.date,q(callIdOf(e)),q(e.product||'Other'),e.before.toFixed(2),e.after.toFixed(2),d.toFixed(2),(e.sg?'Yes':''),(e.ins?'Yes':''),(e.internal?'Yes':''),q(e.note)].join(','));
+      lines.push([e.date,q(callIdOf(e)),q(e.product||'Other'),e.before.toFixed(2),e.after.toFixed(2),d.toFixed(2),(e.sg?'Yes':''),(e.ins?'Yes':''),(e.internal?'Yes':''),q(e.note),(isSS(e)?'Yes':'')].join(','));
     });
-    lines.push(',,,,TOTAL,'+total.toFixed(2)+',,,,');
+    lines.push(',,,,TOTAL,'+total.toFixed(2)+',,,,,');
     if(scope==='month'){
       var msx = spots[month]||[];
       if(msx.length){
@@ -3329,13 +3373,14 @@
   function buildMonthSummary(){
     var me = entries.filter(function(e){return monthKey(e.date)===month;});
     var total=0, sumB=0, sumA=0, sgN=0, insN=0;
-    var callSet={}, saleCallSet={}, cnt={};
+    var callSet={}, saleCallSet={}, avgCallSet={}, cnt={};
     me.forEach(function(e){
       var d=e.after-e.before; total+=d;
       if((e.product||'Other')!=='No sale'){ sumB+=e.before; sumA+=e.after; }
       var cid=callIdOf(e); callSet[cid]=1;
       var p=e.product||'Other'; cnt[p]=(cnt[p]||0)+1;
       if(p!=='No sale') saleCallSet[cid]=1;
+      if(upliftKnown(e)) avgCallSet[cid]=1;
       if(e.sg) sgN++; if(e.ins) insN++;
     });
     var callCount=Object.keys(callSet).length;
@@ -3355,13 +3400,15 @@
     if(sumB>0){
       L.push('Spend: '+gbp(sumB)+' \u2192 '+gbp(sumA)+' ('+(sumA/sumB*100).toFixed(1)+'%)');
     }
-    L.push('Calls: '+callCount+' · Avg/call '+gbp(saleCallN? total/saleCallN : 0, true));
+    var avgCallN=Object.keys(avgCallSet).length;
+    L.push('Calls: '+callCount+' · Avg/call '+gbp(avgCallN? total/avgCallN : 0, true));
     if(callCount>0) L.push('Conversion: '+saleCallN+' of '+callCount+' ('+(Math.round(saleCallN/callCount*1000)/10)+'%)');
     // product line, only the ones with a count
     var prodBits=[];
     // split internal calls out of the no-sale count, matching the Call mix on screen
     var intN = me.filter(function(e){ return (e.product||'Other')==='No sale' && e.internal; }).length;
-    ['Device','SIM','Broadband','Other'].forEach(function(p){ if(cnt[p]) prodBits.push(p+' '+cnt[p]); });
+    var ssN = me.filter(isSS).length;
+    ['Device','SIM','Broadband','Other'].forEach(function(p){ if(cnt[p]) prodBits.push(p+' '+cnt[p]+(p==='SIM' && ssN ? ' ('+ssN+' S-S)' : '')); });
     var nsN = (cnt['No sale']||0) - intN;
     if(nsN>0) prodBits.push('No sale '+nsN);
     if(intN>0) prodBits.push('Internal '+intN);

@@ -320,6 +320,7 @@ async function roundTrip(browser) {
         { id:'a', callId:'a', date:DS, product:'Device', before:30, after:45, sg:true, ins:true,
           note:'Mrs Smith', attempts:2, callbackAt: DS+'T14:30', loggedAt:111 },
         { id:'b', callId:'a', date:DS, product:'SIM', before:10, after:15, loggedAt:111 },
+        { id:'t', callId:'t', date:DS, product:'SIM', before:0, after:0, ss:true, loggedAt:111 },
         { id:'c', callId:'c', date:DS, product:'No sale', before:0, after:0, internal:true,
           note:'already handled', noteDone:true, loggedAt:111 } ],
         targets:      { [DS.slice(0,7)]: 900 },
@@ -1045,6 +1046,111 @@ await feature(browser, 'target hit on a Broadband sale: one banner carrying both
 });
 
 console.log('\n— the version on screen —');
+// 43 (v9.6): S-S, a SIM deal done by text. A SIM sale and a conversion, with no
+// Household value; out of Avg / call; can't carry SG or Insurance, nor count in their base.
+// Worked by hand: c1 Device 30→45 SG · c2 SIM 20→28 SG · c3 S-S alone · c4 Device 40→50
+// plus an S-S on the same call · c5 no sale · c6 SIM 10→12.
+//   Household 15+8+10+2 = £35 · spend 100 → 135 = 135.0% · 6 calls, 5 converted = 83.3%
+//   Avg / call: 35 over the 4 calls with a known uplift = £8.75 (counting S-S calls: £7.00)
+//   SG base: 4 Device/SIM lines that aren't S-S, 2 with SG = 50.0% (with S-S: 33.3%)
+const ssMonth = seed(`put({ entries: [
+  { id:'c1', callId:'c1', date:DS, product:'Device', before:30, after:45, sg:true, loggedAt:1 },
+  { id:'c2', callId:'c2', date:DS, product:'SIM', before:20, after:28, sg:true, loggedAt:1 },
+  { id:'c3', callId:'c3', date:DS, product:'SIM', before:0, after:0, ss:true, loggedAt:1 },
+  { id:'c4', callId:'c4', date:DS, product:'Device', before:40, after:50, loggedAt:1 },
+  { id:'c4s', callId:'c4', date:DS, product:'SIM', before:0, after:0, ss:true, loggedAt:1 },
+  { id:'c5', callId:'c5', date:DS, product:'No sale', before:0, after:0, loggedAt:1 },
+  { id:'c6', callId:'c6', date:DS, product:'SIM', before:10, after:12, loggedAt:1 } ] })`);
+const txt = async (page, sel) => ((await page.textContent(sel)) || '').replace(/\s+/g, ' ').trim();
+await feature(browser, 'S-S: a hand-worked month — counted as a sale, left out of Avg / call and the SG base', ssMonth, async page => {
+  const f = [];
+  const want = { '#headlineTotal': '+£35.00', '#stCalls': '6', '#stAvg': '+£8.75', '#stRate': '135.0%', '#convText': 'converted 5 of 6 · 83.3%' };
+  for (const [sel, v] of Object.entries(want)) { const got = await txt(page, sel); if (got !== v) f.push(`${sel}: "${got}", expected "${v}"`); }
+  const sold = await txt(page, '#pCount');
+  for (const bit of ['Transactions×6', 'Device×2', 'SIM×4', 'of which S-S×2', 'SG×2'])
+    if (!sold.replace(/ /g, '').includes(bit.replace(/ /g, ''))) f.push(`Sold row lacks "${bit}": "${sold}"`);
+  const rows = await txt(page, '#targetRows');
+  const sgRow = rows.slice(rows.indexOf('Scam Guard'));
+  if (!/^Scam Guard[^%]*50\.0%/.test(sgRow)) f.push(`SG row: "${sgRow.slice(0, 80)}"`);
+  if (!sgRow.includes('1 more Device/SIM before below target')) f.push(`SG headroom (base 4, 2 SG at 40%: 1 more): "${sgRow.slice(0, 120)}"`);
+  const sum = String(await summaryOf(page));
+  for (const line of ['Spend: £100.00 → £135.00 (135.0%)', 'Calls: 6 · Avg/call +£8.75', 'Conversion: 5 of 6 (83.3%)', 'Mix: Device 2 · SIM 4 (2 S-S) · No sale 1'])
+    if (!sum.includes(line)) f.push(`summary lacks "${line}"`);
+  // the list says S-S and shows a dash, not +£0.00
+  const row = await page.$eval('#entryList [data-act="del"][data-id="c3"]', b => b.closest('.entry').textContent.replace(/\s+/g, ' '));
+  if (!/· S-S/.test(row) || /£0\.00/.test(row) || !/—/.test(row)) f.push(`S-S row reads "${row}"`);
+  return f;
+});
+await feature(browser, 'S-S: the CSV marks it in a last column, so no column moves', ssMonth, async page => {
+  const f = [];
+  const dl = page.waitForEvent('download', { timeout: 6000 });
+  await page.click('#exportBtn'); await page.click('#expOptMonth');
+  const csv = await (await (await dl).createReadStream()).toArray().then(c => Buffer.concat(c).toString('utf8'));
+  const L = csv.trim().split(/\r?\n/);
+  if (L[0] !== 'Date,Call,Product,Before (£/mo),After (£/mo),Household (£/mo),SG,Insurance,Internal,Note,S-S') f.push(`header: ${L[0]}`);
+  const body = L.slice(1, 8);
+  const marked = body.filter(l => /,Yes$/.test(l)).length;
+  if (marked !== 2) f.push(`${marked} rows marked S-S, expected 2`);
+  const cols = new Set(L.slice(0, 9).map(l => l.split(',').length));
+  if (cols.size !== 1) f.push(`rows have differing column counts: ${[...cols]}`);
+  return f;
+});
+await feature(browser, 'S-S: logging one — fields and add-ons hide, SG is cleared, it saves at £0 marked', seed(`put({})`), async page => {
+  const f = [];
+  const shown = sel => page.$eval(sel, el => el.offsetParent !== null);
+  if (await shown('#togSS')) f.push('S-S offered on Device');
+  await page.click('#productChips [data-p="SIM"]');
+  if (!await shown('#togSS')) { f.push('S-S not offered on SIM'); return f; }
+  await page.click('#togSG');
+  await page.click('#togSS');
+  for (const sel of ['#beforeWrap', '#afterWrap', '#togSG', '#togIns']) if (await shown(sel)) f.push(`${sel} still shown with S-S on`);
+  await page.click('#submitBtn'); await page.waitForTimeout(200);
+  const t = await txt(page, '#toast');
+  if (!t.startsWith('Logged SIM · S-S')) f.push(`toast "${t}"`);
+  const e = (await stored(page))[0] || {};
+  if (!(e.product === 'SIM' && e.before === 0 && e.after === 0 && e.ss === true && !e.sg && !e.ins)) f.push(`saved ${JSON.stringify(e)}`);
+  // the form resets: S-S off, and switching away from SIM never carries it
+  await page.click('#productChips [data-p="SIM"]');
+  if (await page.$eval('#togSS', b => b.classList.contains('active'))) f.push('S-S still on after logging');
+  if (!await shown('#beforeWrap')) f.push('amount fields still hidden after logging');
+  await page.click('#togSS'); await page.click('#productChips [data-p="Device"]');
+  await page.click('#productChips [data-p="SIM"]');
+  if (await page.$eval('#togSS', b => b.classList.contains('active'))) f.push('S-S survived a switch to Device and back');
+  return f;
+});
+await feature(browser, 'S-S: on the same call as a Device, through Add item', seed(`put({})`), async page => {
+  const f = [];
+  await page.fill('#fBefore', '30'); await page.fill('#fAfter', '45'); await page.click('#addItemBtn');
+  await page.click('#productChips [data-p="SIM"]'); await page.click('#togSS');
+  const tray = await txt(page, '#pendingBox');
+  if (!/Device/.test(tray)) f.push(`tray: "${tray}"`);
+  await page.click('#submitBtn'); await page.waitForTimeout(200);
+  const es = await stored(page);
+  if (es.length !== 2 || es[0].callId !== es[1].callId) f.push(`saved ${JSON.stringify(es)}`);
+  if (es.filter(e => e.ss).length !== 1 || es.find(e => e.ss)?.product !== 'SIM') f.push(`S-S marks: ${JSON.stringify(es.map(e => [e.product, e.ss]))}`);
+  if (es.some(e => 'ss' in e && !e.ss)) f.push('an ordinary line was written with ss:false');
+  const avg = await txt(page, '#stAvg');
+  if (avg !== '+£15.00') f.push(`Avg / call "${avg}": the call has a known uplift and should count`);
+  return f;
+});
+await feature(browser, 'S-S: editing keeps it, and turning it off takes amounts and drops the mark', seed(`put({ entries: [
+  { id:'s1', callId:'s1', date:DS, product:'SIM', before:0, after:0, ss:true, loggedAt:1 } ] })`), async page => {
+  const f = [];
+  await page.click('#entryList [data-act="edit"][data-id="s1"]');
+  if (!await page.$eval('#togSS', b => b.classList.contains('active'))) f.push('edit opened with S-S off');
+  if (await page.$eval('#beforeWrap', el => el.offsetParent !== null)) f.push('amounts shown while editing an S-S');
+  await page.click('#submitBtn'); await page.waitForTimeout(200);
+  let e = (await stored(page))[0];
+  if (!e.ss) f.push(`re-saving unchanged lost the mark: ${JSON.stringify(e)}`);
+  await page.click('#entryList [data-act="edit"][data-id="s1"]');
+  await page.click('#togSS');
+  await page.fill('#fBefore', '20'); await page.fill('#fAfter', '30');
+  await page.click('#submitBtn'); await page.waitForTimeout(200);
+  e = (await stored(page))[0];
+  if ('ss' in e || e.before !== 20 || e.after !== 30) f.push(`after turning S-S off: ${JSON.stringify(e)}`);
+  return f;
+});
+
 {
   const name = 'the header shows the version the source declares';
   const src = (await import('fs')).readFileSync(fileURLToPath(LEDGER), 'utf8');
