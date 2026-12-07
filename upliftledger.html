@@ -255,6 +255,7 @@
       <span class="mono" style="font-size:10px;color:var(--brass);letter-spacing:.1em">BREAK</span>
       <span class="mono" id="breakLeft" role="button" tabindex="0" title="Click to change the time left" style="font-size:15px;font-weight:600;color:var(--text);min-width:76px;cursor:pointer;border-bottom:1px dotted var(--line)">1:30:00</span>
       <input class="mono" id="breakEdit" aria-label="Break time left" placeholder="0:45" autocomplete="off" style="display:none;width:76px;padding:2px 6px;font-size:14px">
+      <span class="mono" id="breakRead" aria-live="polite" style="display:none;font-size:12px;color:var(--brass);min-width:70px"></span>
       <span class="mono" id="breakState" style="font-size:11px;color:var(--muted);flex:1;min-width:90px"></span>
       <span id="breakPresets" style="display:flex;gap:4px" title="Today's break allowance">
         <button type="button" class="pchip" data-allow="90">1:30</button>
@@ -564,7 +565,7 @@
 (function(){
   // The one place the version lives. Bump it with every change; the header reads it,
   // and test/interaction.mjs fails if the screen and this line disagree.
-  var LEDGER_VERSION = '9.9';
+  var LEDGER_VERSION = '10.0';
   document.getElementById('ledgerVersion').textContent = 'v' + LEDGER_VERSION;
   var STORE_KEY = 'uplift-ledger-v3';
   var entries = [], targets = {}, editId = null;
@@ -1897,10 +1898,19 @@
     var over = ms<0, t = over ? Math.floor(-ms/60000) : Math.ceil(ms/60000);
     return (over?'+':'')+Math.floor(t/60)+':'+(t%60<10?'0':'')+(t%60);
   }
+  // 47 (v10.0): digits alone need no colon. One or two are minutes (36 is 0:36, 90 is
+  // 1:30); three or four are hours and minutes, the last two the minutes (136 is 1:36),
+  // so a minute part over 59 is not a time.
   function parseBreakLeft(v){
-    var m = String(v).trim().match(/^(\+)?\s*(?:(\d{1,2}):([0-5]\d)|(\d{1,3}))$/);
+    var m = String(v).trim().match(/^(\+)?\s*(?:(\d{1,2}):([0-5]\d)|(\d{1,4}))$/);
     if(!m) return null;
-    var mins = m[4]!==undefined ? +m[4] : (+m[2])*60 + (+m[3]);
+    var mins;
+    if(m[4]===undefined) mins = (+m[2])*60 + (+m[3]);
+    else if(m[4].length <= 2) mins = +m[4];
+    else {
+      var mm = +m[4].slice(-2); if(mm > 59) return null;
+      mins = (+m[4].slice(0,-2))*60 + mm;
+    }
     return (m[1] ? -1 : 1) * mins * 60000;
   }
   function setBreakLeft(left){
@@ -2806,15 +2816,27 @@
   })();
   (function(){
     document.getElementById('breakToggle').addEventListener('click', breakToggle);
-    var bl = document.getElementById('breakLeft'), be = document.getElementById('breakEdit');
+    var bl = document.getElementById('breakLeft'), be = document.getElementById('breakEdit'),
+        br = document.getElementById('breakRead');
+    // what the box will be read as, shown as you type, so the colon appears before you commit
+    function renderBreakRead(){
+      var v = be.value.trim(), ms = parseBreakLeft(v), st = breakLoad();
+      br.style.color = 'var(--brass)';
+      if(!v) br.textContent = '';
+      else if(ms===null){ br.textContent = 'not a time'; br.style.color = 'var(--down)'; }
+      else if(ms > st.allowMs){ br.textContent = '= '+fmtHM(ms)+' \u00b7 more than '+fmtHM(st.allowMs); br.style.color = 'var(--down)'; }
+      else br.textContent = '= ' + (ms<0 ? fmtHM(ms).slice(1)+' over' : fmtHM(ms));
+    }
+    be.addEventListener('input', renderBreakRead);
     function openBreakEdit(){
       var st = breakLoad();
       be.value = fmtHM(st.allowMs - breakUsed(st, Date.now()));
       be.setAttribute('data-orig', be.value);
-      bl.style.display = 'none'; be.style.display = '';
+      bl.style.display = 'none'; be.style.display = ''; br.style.display = '';
+      renderBreakRead();
       be.focus(); be.select();
     }
-    function closeBreakEdit(){ be.style.display = 'none'; bl.style.display = ''; }
+    function closeBreakEdit(){ be.style.display = 'none'; br.style.display = 'none'; bl.style.display = ''; }
     // Enter commits; clicking away commits too, or says plainly that nothing changed
     function commitBreakEdit(fromBlur){
       if(be.style.display === 'none') return;

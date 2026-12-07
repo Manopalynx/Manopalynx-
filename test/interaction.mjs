@@ -898,6 +898,44 @@ await breakCheck('break: more than the allowance, or nonsense, changes nothing a
   }
   return f;
 });
+// 47 (v10.0): no colon needed. 1–2 digits are minutes; 3–4 are h:mm, the last two
+// the minutes. The box keeps what you typed and a note beside it shows the reading.
+await breakCheck('break: digits alone — 36 is 0:36, 90 is 1:30, 130 is 1:30, 100 is 1:00, +105 is 1:05 over',
+  t => localStorage.setItem('uplift-ledger-break', JSON.stringify({ day: '2026-11-18', allowMs: 120*60000, usedMs: 0, since: null })),
+  async (page, read) => {
+    const f = [];
+    for (const [typed, want] of [['36', '0:36:00'], ['5', '0:05:00'], ['90', '1:30:00'], ['130', '1:30:00'],
+                                 ['100', '1:00:00'], ['136', '1:36:00'], ['0115', '1:15:00'], ['+105', '+1:05:00'], ['+5', '+0:05:00']]) {
+      await typeLeft(page, typed);
+      const r = await read();
+      if (!near(r.left, want)) f.push(`"${typed}" read as ${r.left}, expected ${want}`);
+    }
+    // a minute part over 59 is not a time
+    await typeLeft(page, '20');
+    await typeLeft(page, '175', 'blur');
+    if (!near((await read()).left, '0:20:00')) f.push(`"175" was taken: ${(await read()).left}`);
+    return f;
+  });
+await breakCheck('break: as you type, a note shows the reading; the box keeps your digits', null, async (page, read) => {
+  const f = [];
+  await page.click('#breakLeft');
+  const note = () => page.textContent('#breakRead').then(t => t.trim());
+  if (await note() !== '= 1:30') f.push(`on opening: "${await note()}"`);
+  await page.fill('#breakEdit', '');
+  for (const [k, want] of [['1', '= 0:01'], ['3', '= 0:13'], ['6', '= 1:36 · more than 1:30']]) {
+    await page.type('#breakEdit', k);
+    if (await note() !== want) f.push(`after typing to "${await page.inputValue('#breakEdit')}": note "${await note()}", expected "${want}"`);
+  }
+  if (await page.inputValue('#breakEdit') !== '136') f.push(`the box was rewritten to "${await page.inputValue('#breakEdit')}"`);
+  await page.fill('#breakEdit', '175');
+  await page.dispatchEvent('#breakEdit', 'input');
+  if (await note() !== 'not a time') f.push(`175: note "${await note()}"`);
+  await page.fill('#breakEdit', '+5'); await page.dispatchEvent('#breakEdit', 'input');
+  if (await note() !== '= 0:05 over') f.push(`+5: note "${await note()}"`);
+  await page.press('#breakEdit', 'Enter'); await page.clock.runFor(1000);
+  if (await page.$eval('#breakRead', el => el.offsetParent !== null)) f.push('note still shown after Enter');
+  return f;
+});
 await breakCheck('break: set back above 5 minutes, the warning comes again',
   t => localStorage.setItem('uplift-ledger-break', JSON.stringify({ day: '2026-11-18', allowMs: 90*60000,
         usedMs: 84*60000, since: null })),
