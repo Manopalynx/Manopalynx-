@@ -808,6 +808,86 @@ await breakCheck('break: a 1:15 day is followed by a 1:15 morning',
     return near(r.left, '1:15:00') && JSON.stringify(act) === '["1:15"]' ? [] : [`next morning: ${JSON.stringify(r)} active ${JSON.stringify(act)}`];
   });
 
+// 44 (v9.7): the time left can be typed in. Minutes, h:mm, or +5 for over; never more
+// than the day's allowance; a running break carries on; the presets still work after it.
+async function typeLeft(page, v, key = 'Enter') {
+  await page.click('#breakLeft');
+  await page.fill('#breakEdit', v);
+  if (key === 'blur') await page.click('h1'); else await page.press('#breakEdit', key);
+  await page.clock.runFor(1000);
+  return ((await page.textContent('#toast')) || '').trim();
+}
+await breakCheck('break: typing 45 sets 0:45 left, and a 1:15 switch then reads 0:30', null, async (page, read) => {
+  const f = [];
+  const t = await typeLeft(page, '45');
+  let r = await read();
+  if (!near(r.left, '0:45:00') || !/left today/.test(r.state)) f.push(`after 45: ${JSON.stringify(r)}`);
+  if (t !== 'Break left today: 0:45') f.push(`toast "${t}"`);
+  if (await page.$eval('#breakEdit', el => el.offsetParent !== null)) f.push('editor still open after Enter');
+  await page.click('#breakPresets [data-allow="75"]'); await page.clock.runFor(1000);
+  if (!near((r = await read()).left, '0:30:00')) f.push(`45 left on 1:30, switched to 1:15: ${r.left}`);
+  await typeLeft(page, '1:05');
+  if (!near((r = await read()).left, '1:05:00')) f.push(`h:mm "1:05": ${r.left}`);
+  return f;
+});
+await breakCheck('break: changed mid-break, it carries on counting from the new figure', null, async (page, read) => {
+  const f = [];
+  await page.click('#breakToggle'); await page.clock.runFor(10 * MIN);
+  await typeLeft(page, '1:00');
+  let r = await read();
+  if (!near(r.left, '1:00:00') || !/on break/.test(r.state)) f.push(`set to 1:00 mid-break: ${JSON.stringify(r)}`);
+  await page.clock.runFor(5 * MIN);
+  if (!near((r = await read()).left, '0:55:00')) f.push(`5 minutes later: ${r.left}`);
+  // opening it and clicking away changes nothing, not even the seconds
+  await page.clock.runFor(30000);
+  const was = (await read()).left;
+  await page.click('#breakLeft'); await page.click('h1'); await page.clock.runFor(1000);
+  // one second passes while it is open, so allow two
+  if (Math.abs(secs((r = await read()).left) - secs(was)) > 2) f.push(`opened and left: ${was} -> ${r.left}`);
+  return f;
+});
+await breakCheck('break: +5 and +0:05 set time over, in red', null, async (page, read) => {
+  const f = [];
+  let t = await typeLeft(page, '+5');
+  let r = await read();
+  if (!near(r.left, '+0:05:00') || !/over/.test(r.state)) f.push(`+5: ${JSON.stringify(r)}`);
+  if (t !== 'Break: 0:05 over today') f.push(`toast "${t}"`);
+  if (await page.$eval('#breakLeft', el => getComputedStyle(el).color) !== 'rgb(222, 110, 92)') f.push('over is not red');
+  await typeLeft(page, '20'); await typeLeft(page, '+0:05');
+  if (!near((r = await read()).left, '+0:05:00')) f.push(`+0:05: ${r.left}`);
+  return f;
+});
+await breakCheck('break: more than the allowance, or nonsense, changes nothing and says why', null, async (page, read) => {
+  const f = [];
+  let t = await typeLeft(page, '1:40');
+  if (t !== 'That’s more than today’s 1:30') f.push(`1:40 on a 1:30 day: toast "${t}"`);
+  if (!await page.$eval('#breakEdit', el => el.offsetParent !== null)) f.push('editor closed on a refused Enter');
+  await page.press('#breakEdit', 'Escape'); await page.clock.runFor(1000);
+  let r = await read();
+  if (!near(r.left, '1:30:00')) f.push(`after Esc: ${r.left}`);
+  t = await typeLeft(page, 'half an hour', 'blur');
+  if (!/^Break time not changed/.test(t)) f.push(`clicking away from nonsense: toast "${t}"`);
+  if (!near((r = await read()).left, '1:30:00')) f.push(`after nonsense: ${r.left}`);
+  if (await page.$eval('#breakEdit', el => el.offsetParent !== null)) f.push('editor left open after clicking away');
+  for (const bad of ['1:75', '-5', '45m']) {
+    await typeLeft(page, bad, 'blur');
+    if (!near((r = await read()).left, '1:30:00')) f.push(`"${bad}" was taken: ${r.left}`);
+  }
+  return f;
+});
+await breakCheck('break: set back above 5 minutes, the warning comes again',
+  t => localStorage.setItem('uplift-ledger-break', JSON.stringify({ day: '2026-11-18', allowMs: 90*60000,
+        usedMs: 84*60000, since: null })),
+  async (page, read) => {
+    const f = [];
+    await page.click('#breakToggle'); await page.clock.runFor(2 * MIN);   // 6 → 4 left: warned
+    await typeLeft(page, '20');
+    await page.clock.runFor(16 * MIN);                                      // 20 → 4 left
+    const notes = await page.evaluate(() => window.__notes.slice());
+    if (JSON.stringify(notes) !== '["5 minutes of break left","5 minutes of break left"]') f.push(`notices: ${JSON.stringify(notes)}`);
+    return f;
+  });
+
 // v8.9: every colour is named once in :root and used by name, so a colour setting can
 // recolour the whole page. Outside :root, only the chart may write a colour out by hand
 // (it draws on a canvas, which cannot read a CSS variable). This fails if one creeps back.
