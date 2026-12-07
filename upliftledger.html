@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Household Ledger</title>
+<title>Chalk · Household Ledger</title>
 <!-- tab icon, embedded so the emailed file needs nothing beside it -->
 <link rel="icon" id="tabIcon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='2' y='2' width='60' height='60' rx='14' fill='%230D1420' stroke='%239C7C3E' stroke-width='2'/%3E%3Ctext x='32' y='52' text-anchor='middle' font-family='Georgia,Times New Roman,serif' font-weight='700' font-size='56' fill='%23E4B45A'%3E%C2%A3%3C/text%3E%3C/svg%3E">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
@@ -26,7 +26,7 @@
   body{background:var(--ink);color:var(--text);font-family:'Archivo',system-ui,sans-serif;min-height:100vh;padding-bottom:64px}
   .mono{font-family:'IBM Plex Mono',ui-monospace,monospace}
   header{border-bottom:1px solid var(--line);padding:20px 20px 16px;display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px}
-  header .eyebrow{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--brass);letter-spacing:.2em}
+  header .eyebrow{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--brass);letter-spacing:.2em;text-transform:uppercase}
   header h1{font-size:24px;font-weight:700;letter-spacing:-.01em}
   header h1 .ver{font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:400;color:var(--muted);letter-spacing:.05em;margin-left:8px;vertical-align:middle}
   #saveState{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted);min-height:14px}
@@ -226,12 +226,12 @@
 <body>
 <header>
   <div>
-    <div class="eyebrow">S. T. CHALK &middot; SALES DESK</div>
+    <div class="eyebrow" id="deskName" style="display:none"></div>
     <h1>Household Ledger<span class="ver" id="ledgerVersion"></span></h1>
   </div>
   <div style="display:flex;align-items:baseline;gap:12px">
     <div id="saveState">&nbsp;</div>
-    <button type="button" id="themeBtn" class="pchip" title="Change the ledger's colours">colours</button>
+    <button type="button" id="themeBtn" class="pchip" title="Your name and the ledger's colours">settings</button>
   </div>
 </header>
 
@@ -503,15 +503,18 @@
 
 <div id="themeScrim" role="dialog" aria-modal="true" aria-labelledby="themeTitle" style="position:fixed;inset:0;background:rgba(5,9,16,.72);z-index:200;display:none;align-items:center;justify-content:center;padding:20px">
   <div style="background:var(--panel);border:1px solid var(--brass-dim);border-radius:14px;padding:20px;max-width:420px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.6)">
-    <h2 id="themeTitle" style="font-size:16px;font-weight:700;margin-bottom:2px">Colours</h2>
+    <h2 id="themeTitle" style="font-size:16px;font-weight:700;margin-bottom:2px">Settings</h2>
     <div class="mono" style="font-size:11px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin-bottom:14px">saved with your backup</div>
+    <div class="mono" style="font-size:10px;color:var(--brass);letter-spacing:.14em;margin-bottom:8px">YOUR NAME</div>
+    <input id="setName" maxlength="40" placeholder="e.g. Dave" aria-label="Your name, for the header and the copied summary" style="width:100%;padding:7px 10px;font-size:13px">
+    <div class="mono" id="setNameHint" style="font-size:11px;color:var(--muted);margin:6px 0 16px">Shown as your sales desk, and at the top of the copied summary.</div>
     <div class="mono" style="font-size:10px;color:var(--brass);letter-spacing:.14em;margin-bottom:8px">PRIMARY</div>
     <div id="themePrimaries" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"></div>
     <div class="mono" style="font-size:10px;color:var(--brass);letter-spacing:.14em;margin:16px 0 8px">BACKGROUND</div>
     <div id="themeBgs" style="display:flex;flex-wrap:wrap;gap:6px"></div>
     <div id="themeNote" class="mono" style="font-size:11px;color:var(--muted);margin-top:14px;min-height:15px">Red and green keep their meaning in every scheme.</div>
     <div style="display:flex;gap:8px;margin-top:14px">
-      <button type="button" id="themeReset" class="pchip" style="flex:1">Reset to default</button>
+      <button type="button" id="themeReset" class="pchip" style="flex:1">Reset colours</button>
       <button type="button" id="themeClose" class="pchip" style="flex:1">Close &middot; Esc</button>
     </div>
   </div>
@@ -544,7 +547,7 @@
 (function(){
   // The one place the version lives. Bump it with every change; the header reads it,
   // and test/interaction.mjs fails if the screen and this line disagree.
-  var LEDGER_VERSION = '9.2';
+  var LEDGER_VERSION = '9.3';
   document.getElementById('ledgerVersion').textContent = 'v' + LEDGER_VERSION;
   var STORE_KEY = 'uplift-ledger-v3';
   var entries = [], targets = {}, editId = null;
@@ -692,7 +695,8 @@
       entries: entries, targets: targets, spotlights: spots, easyLeads: easy,
       pctTargets: pctT, lastBackup: lastBackup, planned: planned,
       noTarget: noTarget, backupDismiss: backupDismiss,
-      theme: theme
+      theme: theme,
+      userName: userName
     };
   }
   // ---------- payload validation ----------
@@ -760,6 +764,8 @@
     backupDismiss = isObj(d.backupDismiss) ? d.backupDismiss : null;
     // colours travel with a Backup; a file from before v9.1 has none and leaves them be
     if(isObj(d.theme)){ theme = cleanTheme(d.theme); applyTheme(); }
+    // likewise the name: a file from before v9.3 has none and leaves it be
+    if(typeof d.userName==='string'){ userName = cleanName(d.userName); renderDesk(); }
   }
   // one line describing anything that had to be fixed on the way in
   function adoptReportText(){
@@ -1658,6 +1664,15 @@
   var ON_DARK = '#0D1420', ON_LIGHT = '#F4F6FA';
   // ---------- end palette definitions ----------
   var theme = { primary: THEME_DEFAULT.primary, bg: THEME_DEFAULT.bg };
+  // the person using this copy: the header's "<name>'s sales desk" and the summary's
+  // first line. Empty until set; saved with the Backup, like the colours.
+  var userName = '';
+  function cleanName(v){ return typeof v==='string' ? v.replace(/\s+/g,' ').trim().slice(0,40) : ''; }
+  function renderDesk(){
+    var el = document.getElementById('deskName'); if(!el) return;
+    el.textContent = userName ? userName + '\u2019s sales desk' : '';
+    el.style.display = userName ? '' : 'none';
+  }
   function hexRGB(h){ h = String(h).replace('#',''); return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16)]; }
   function rgbHex(c){ return '#'+c.map(function(v){ return ('0'+Math.max(0,Math.min(255,Math.round(v))).toString(16)).slice(-2); }).join('').toUpperCase(); }
   function lum(h){ return hexRGB(h).map(function(v){ v/=255; return v<=0.03928 ? v/12.92 : Math.pow((v+0.055)/1.055,2.4); })
@@ -2645,8 +2660,20 @@
       applyTheme();
       if(commit){ saveData(); paint(); renderChart(); }
     }
-    function open(){ paint(); note.style.color='var(--muted)'; note.textContent = NOTE; scrim.style.display = 'flex'; document.getElementById('themeClose').focus(); }
-    function close(){ scrim.style.display = 'none'; document.getElementById('themeBtn').focus(); }
+    var nameIn = document.getElementById('setName');
+    // the header follows as you type; saved when you leave the box, press Enter or close
+    nameIn.addEventListener('input', function(){ userName = cleanName(nameIn.value); renderDesk(); });
+    function saveName(){
+      var v = cleanName(nameIn.value);
+      if(v === savedName) return;
+      userName = v; savedName = v; renderDesk(); saveData();
+      toast(v ? 'Name saved' : 'Name cleared');
+    }
+    var savedName = '';
+    nameIn.addEventListener('change', saveName);
+    nameIn.addEventListener('keydown', function(ev){ if(ev.key==='Enter'){ ev.preventDefault(); saveName(); } });
+    function open(){ paint(); nameIn.value = userName; savedName = userName; note.style.color='var(--muted)'; note.textContent = NOTE; scrim.style.display = 'flex'; document.getElementById('themeClose').focus(); }
+    function close(){ saveName(); scrim.style.display = 'none'; document.getElementById('themeBtn').focus(); }
     document.getElementById('themeBtn').addEventListener('click', open);
     document.getElementById('themeClose').addEventListener('click', close);
     scrim.addEventListener('click', function(ev){
@@ -2657,6 +2684,7 @@
     document.getElementById('themeReset').addEventListener('click', function(){ choose(THEME_DEFAULT.primary, THEME_DEFAULT.bg, true); });
     scrim.addEventListener('keydown', function(ev){ if(ev.key==='Escape'){ ev.preventDefault(); ev.stopPropagation(); close(); } });
     applyTheme();
+    renderDesk();
   })();
   (function(){
     document.getElementById('breakToggle').addEventListener('click', breakToggle);
@@ -3229,7 +3257,7 @@
     var pts=0; (spots[month]||[]).forEach(function(s){ pts+=s.count*s.points; });
 
     var L=[];
-    L.push(monthLabelStr(month) + ' — S. T. Chalk');
+    L.push(monthLabelStr(month) + (userName ? ' — ' + userName : ''));
     var t = targets[month];
     if(t){
       var pctToTarget = Math.round(Math.max(0,Math.min(1,total/t))*100);

@@ -1,5 +1,9 @@
 # Household Ledger
 
+*Chalk* is the product's name (the browser tab, from v9.3). The header's desk line and the
+copied summary carry the user's own name, set once in **settings**; nothing is personal by
+default, so the file can be handed to a colleague as it is.
+
 A single-file call and uplift ledger for a sales desk. Log calls as they happen, track
 household £/mo against a monthly target, keep callbacks, and report at month end.
 
@@ -53,8 +57,9 @@ Two exports, and they are not interchangeable:
 
 - **Backup** writes JSON and restores completely. It is the save payload itself, so a
   round trip loses nothing — calls, callback times, attempt counts, note-done flags,
-  targets, percentage targets, spotlight items, easy leads, planned shifts and the colours
-  chosen (v9.1) all survive. A backup from before v9.1 leaves the colours as they are. Verified by `test/interaction.mjs`.
+  targets, percentage targets, spotlight items, easy leads, planned shifts, the colours
+  chosen (v9.1) and the user's name (v9.3) all survive. A backup from before those versions
+  leaves the colours and the name as they are. Verified by `test/interaction.mjs`.
 - **Export** writes CSV for reading and for pasting into a tracker. It drops everything
   except the calls themselves.
 

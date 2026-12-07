@@ -328,6 +328,7 @@ async function roundTrip(browser) {
         pctTargets:   { [DS.slice(0,7)]: { uplift:140, sg:55 } },
         planned:      { [DS.slice(0,7)]: [28,29] },
         theme:        { primary:'#4FC1B6', bg:'plum' },
+        userName:     'Dave',
         lastBackup: 222 });
     `));
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -353,7 +354,7 @@ async function roundTrip(browser) {
     const shown = await page.evaluate(() => [getComputedStyle(document.documentElement).getPropertyValue('--brass').trim(),
                                              getComputedStyle(document.body).backgroundColor]);
     if (JSON.stringify(shown) !== JSON.stringify(['#4FC1B6', 'rgb(21, 15, 28)'])) fails.push(`colours after restore: ${JSON.stringify(shown)}`);
-    for (const k of ['entries','targets','spotlights','easyLeads','pctTargets','planned','noTarget','theme']) {
+    for (const k of ['entries','targets','spotlights','easyLeads','pctTargets','planned','noTarget','theme','userName']) {
       if (JSON.stringify(A[k]) !== JSON.stringify(B[k])) {
         fails.push(`${k} did not survive: ${JSON.stringify(A[k])} -> ${JSON.stringify(B[k])}`);
       }
@@ -891,6 +892,46 @@ await feature(browser, 'colours: a backup from before v9.1 leaves the chosen col
 await feature(browser, 'the note box says "Add call notes here"', null, async page => {
   const ph = await page.getAttribute('#fNote', 'placeholder');
   return ph === 'Add call notes here' ? [] : [`placeholder is "${ph}"`];
+});
+
+// 38 (v9.3): "Chalk" is the product (the tab title); the header line is the user's own
+// desk, from a name set once in settings, which also heads the copied summary.
+async function summaryOf(page) {
+  await page.evaluate(() => { window.__copied = null;
+    navigator.clipboard.writeText = t => { window.__copied = t; return Promise.resolve(); }; });
+  await page.click('#copySummary'); await page.waitForTimeout(150);
+  return page.evaluate(() => window.__copied);
+}
+await feature(browser, 'no name set: no desk line, and the summary heads with the month alone', seed(`put({ entries: filler(2, DS) })`), async page => {
+  const f = [];
+  if (await page.title() !== 'Chalk · Household Ledger') f.push(`tab title "${await page.title()}"`);
+  if (await page.$eval('#deskName', el => getComputedStyle(el).display) !== 'none') f.push('desk line shown with no name');
+  const first = String(await summaryOf(page)).split('\n')[0];
+  if (!/^[A-Z][a-z]+ \d{4}$/.test(first)) f.push(`summary first line "${first}"`);
+  if (/Chalk/.test(await page.content().then(h => h.replace(/<title>[^<]*<\/title>/, '')))) f.push('"Chalk" appears on the page outside the tab title');
+  return f;
+});
+await feature(browser, "a name set in settings: \"DAVE'S SALES DESK\", the summary, and it stays", seed(`put({ entries: filler(2, DS) })`), async page => {
+  const f = [];
+  await page.click('#themeBtn');
+  await page.fill('#setName', '  Dave  ');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  const desk = await page.$eval('#deskName', el => el.innerText);
+  if (desk !== 'DAVE’S SALES DESK') f.push(`desk line "${desk}"`);
+  const first = String(await summaryOf(page)).split('\n')[0];
+  if (!/ — Dave$/.test(first)) f.push(`summary first line "${first}"`);
+  await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(200);
+  if (await page.$eval('#deskName', el => el.innerText) !== 'DAVE’S SALES DESK') f.push('name lost on reload');
+  // markup in a name is shown as typed, never run
+  await page.click('#themeBtn'); await page.fill('#setName', '<b>Jo</b>'); await page.press('#setName', 'Enter');
+  if (await page.$eval('#deskName', el => el.innerHTML) !== '&lt;b&gt;Jo&lt;/b&gt;’s sales desk') f.push('markup in the name was not escaped');
+  // clearing the name takes the line away again, and the summary drops it
+  await page.fill('#setName', ''); await page.press('#setName', 'Enter');
+  if (await page.$eval('#deskName', el => getComputedStyle(el).display) !== 'none') f.push('a cleared name left an empty desk line');
+  await page.keyboard.press('Escape');
+  const after = String(await summaryOf(page)).split('\n')[0];
+  if (/ — /.test(after)) f.push(`a cleared name is still in the summary: "${after}"`);
+  return f;
 });
 
 console.log('\n— the version on screen —');
