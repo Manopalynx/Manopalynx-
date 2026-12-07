@@ -789,6 +789,25 @@ await breakCheck('break: the allowance can be changed, and a bad value is refuse
   return f;
 });
 
+// v8.9: every colour is named once in :root and used by name, so a colour setting can
+// recolour the whole page. Outside :root, only the chart may write a colour out by hand
+// (it draws on a canvas, which cannot read a CSS variable). This fails if one creeps back.
+{
+  const name = 'no colour is written out by hand outside the palette and the chart';
+  const lines = (await import('fs')).readFileSync(fileURLToPath(LEDGER), 'utf8').split('\n');
+  const rs = lines.findIndex(l => l.trim() === ':root{'), re = lines.findIndex((l, i) => i > rs && l.trim() === '}');
+  const cs = lines.findIndex(l => l.includes('function renderChart(){')), ce = lines.findIndex((l, i) => i > cs && l === '  }');
+  const stray = [];
+  lines.forEach((l, i) => { if ((i >= rs && i <= re) || (i >= cs && i <= ce)) return;
+    const m = l.match(/#[0-9A-Fa-f]{6}\b/g); if (m) stray.push(`line ${i + 1}: ${m.join(' ')}`); });
+  const fails = [];
+  if (rs < 0 || cs < 0 || re < 0 || ce < 0) fails.push('could not find :root or renderChart: the check is blind');
+  if (stray.length) fails.push(...stray.slice(0, 5), stray.length > 5 ? `…and ${stray.length - 5} more` : '');
+  const f = fails.filter(Boolean);
+  if (f.length) { failed++; console.log(`FAIL  ${name}`); f.forEach(x => console.log(`        · ${x}`)); }
+  else { passed++; console.log(` ok   ${name}  [${lines.length} lines; :root ${rs + 1}-${re + 1}, chart ${cs + 1}-${ce + 1}]`); }
+}
+
 console.log('\n— the version on screen —');
 {
   const name = 'the header shows the version the source declares';

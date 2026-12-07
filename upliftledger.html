@@ -13,6 +13,9 @@
     --ink:#0D1420; --panel:#16202F; --panel-up:#1C2839; --line:#2A3A52;
     --text:#E9EEF6; --muted:#8CA0BA; --brass:#E4B45A; --brass-dim:#9C7C3E;
     --down:#DE6E5C;
+    /* the rest of the palette, named so every use reads from one place (v8.9) */
+    --good:#6FC28B; --good-dim:#3E7A56; --good-bg:#2E5A3E;
+    --faint:#55657E; --placeholder:#5A6B84; --info:#6D8FB5; --internal:#8E7CA8; --down-bg:#3A1F1C;
   }
   *{box-sizing:border-box;margin:0;padding:0}
   body{background:var(--ink);color:var(--text);font-family:'Archivo',system-ui,sans-serif;min-height:100vh;padding-bottom:64px}
@@ -46,7 +49,7 @@
   .full{grid-column:1 / -1}
   label{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:6px;display:block}
   input{background:var(--ink);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:10px 12px;font-family:'IBM Plex Mono',monospace;font-size:14px;width:100%;outline:none}
-  input::placeholder{color:#5A6B84}
+  input::placeholder{color:var(--placeholder)}
   input:focus,button:focus-visible{border-color:var(--brass)!important;box-shadow:0 0 0 2px rgba(228,180,90,.2)}
   input[type=date]{color-scheme:dark}
   .delta-preview{margin-top:14px;padding:10px 14px;border-radius:10px;background:var(--ink);border:1px dashed var(--line);display:flex;justify-content:space-between;align-items:center;font-family:'IBM Plex Mono',monospace;font-size:14px}
@@ -126,8 +129,8 @@
      only: there's no keyboard to document on a phone. */
   #shortcutHint{display:none}
   @media (min-width:1100px){
-    #shortcutHint{display:block;margin-top:10px;text-align:center;font-family:'IBM Plex Mono',monospace;font-size:11px;color:#55657E}
-    #shortcutHint button{background:none;border:none;color:#55657E;font-family:inherit;font-size:inherit;cursor:pointer;text-decoration:underline dotted;padding:0}
+    #shortcutHint{display:block;margin-top:10px;text-align:center;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--faint)}
+    #shortcutHint button{background:none;border:none;color:var(--faint);font-family:inherit;font-size:inherit;cursor:pointer;text-decoration:underline dotted;padding:0}
     #shortcutHint button:hover{color:var(--brass)}
   }
 
@@ -163,10 +166,10 @@
      affordance — a permanent border on every row would make the card noisy. */
   [data-noteedit]:hover{background:rgba(228,180,90,.08);box-shadow:inset 0 0 0 1px rgba(228,180,90,.25)}
   [data-noteedit]:focus-visible{outline:2px solid var(--brass);outline-offset:1px}
-  .noteEditBox{width:100%;background:#0D1420;border:1px solid var(--brass);border-radius:6px;
+  .noteEditBox{width:100%;background:var(--ink);border:1px solid var(--brass);border-radius:6px;
     color:var(--text);font-family:inherit;font-size:13px;line-height:1.4;padding:6px 8px;
     resize:vertical;min-height:56px;margin-top:4px}
-  .noteEditHint{font-family:'IBM Plex Mono',monospace;font-size:10px;color:#55657E;margin-top:4px}
+  .noteEditHint{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--faint);margin-top:4px}
 
   @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
@@ -298,7 +301,7 @@
           <button type="button" class="sbtn" id="qtyDec" aria-label="Fewer">−</button>
           <span id="qtyVal" class="mono" style="font-size:16px;font-weight:600;min-width:22px;text-align:center;display:inline-block">1</span>
           <button type="button" class="sbtn plus" id="qtyInc" aria-label="More">+</button>
-          <span id="qtyHint" class="mono" style="font-size:12px;color:#8CA0BA"></span>
+          <span id="qtyHint" class="mono" style="font-size:12px;color:var(--muted)"></span>
         </div>
       </div>
       <div class="full">
@@ -316,13 +319,13 @@
         </div>
         <div id="cbAtRow" style="display:none;align-items:center;gap:8px;margin-top:8px">
           <span class="mono" style="font-size:10px;color:var(--brass);letter-spacing:.08em;white-space:nowrap">CALL BACK AT</span>
-          <input type="datetime-local" id="fCbAt" style="flex:1;min-width:0;background:#0D1420;border:1px solid var(--brass-dim);border-radius:8px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:12px;padding:7px 9px">
+          <input type="datetime-local" id="fCbAt" style="flex:1;min-width:0;background:var(--ink);border:1px solid var(--brass-dim);border-radius:8px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:12px;padding:7px 9px">
           <button type="button" class="pchip" id="cbOk" title="Close the calendar and confirm the time">OK</button>
         </div>
         <div id="cbConfirm" class="mono" style="display:none;font-size:11px;margin-top:6px;letter-spacing:.02em"></div>
       </div>
     </div>
-    <div id="pendingBox" style="display:none;margin-top:14px;padding:10px 12px;border-radius:10px;background:#0D1420;border:1px solid #9C7C3E"></div>
+    <div id="pendingBox" style="display:none;margin-top:14px;padding:10px 12px;border-radius:10px;background:var(--ink);border:1px solid var(--brass-dim)"></div>
     <div class="delta-preview"><span class="lbl">Household</span><span id="deltaVal">—</span></div>
     <div class="btn-row">
       <button class="btn-primary" id="submitBtn" title="Log call (Enter)">Log call</button>
@@ -352,11 +355,11 @@
       </div>
       <div id="copyTargetRow" style="display:none;margin-top:6px;justify-content:flex-end;gap:6px;align-items:center">
         <button id="copyTargetBtn" class="chip brass" style="font-size:11px;padding:4px 10px"></button>
-        <button id="dismissTargetBtn" aria-label="No target this month" title="No target this month" style="background:transparent;color:#8CA0BA;border:1px solid var(--line);border-radius:8px;padding:4px 9px;font-size:12px;font-family:'IBM Plex Mono',monospace;cursor:pointer;line-height:1">&times;</button>
+        <button id="dismissTargetBtn" aria-label="No target this month" title="No target this month" style="background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:8px;padding:4px 9px;font-size:12px;font-family:'IBM Plex Mono',monospace;cursor:pointer;line-height:1">&times;</button>
       </div>
       <div class="rail"><div id="railFill"></div></div>
       <div id="railNote"></div>
-      <div id="lastMonthNote" style="display:none;font-family:'IBM Plex Mono',monospace;font-size:11px;color:#55657E;margin-top:3px;text-align:right"></div>
+      <div id="lastMonthNote" style="display:none;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--faint);margin-top:3px;text-align:right"></div>
       <div id="paceNote" style="margin-top:8px;display:none"></div>
     </div>
   </div>
@@ -454,7 +457,7 @@
       <h2 style="margin:0">Working days</h2>
       <span class="mono" id="calSummary" style="font-size:11px;color:var(--muted)"></span>
     </div>
-    <div id="calHint" class="mono" style="font-size:11px;color:#8CA0BA;margin-bottom:10px;display:none">Tap a future day to mark a shift you'll be in · tap again to clear</div>
+    <div id="calHint" class="mono" style="font-size:11px;color:var(--muted);margin-bottom:10px;display:none">Tap a future day to mark a shift you'll be in · tap again to clear</div>
     <div id="calGrid"></div>
   </div>
 
@@ -463,7 +466,7 @@
     <div class="list-head">
       <h2 id="listTitle">Calls</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="chip" id="undoDelBtn" style="display:none;border-color:#9C7C3E;color:#E4B45A">↩ Undo delete</button>
+        <button class="chip" id="undoDelBtn" style="display:none;border-color:var(--brass-dim);color:var(--brass)">↩ Undo delete</button>
         <button class="chip brass" id="backupBtn" title="Download a full backup file">Backup</button>
         <button class="chip" id="restoreBtn" title="Restore from a backup file">Restore</button>
         <input type="file" id="restoreFile" accept=".json,application/json" style="display:none">
@@ -519,7 +522,7 @@
 (function(){
   // The one place the version lives. Bump it with every change; the header reads it,
   // and test/interaction.mjs fails if the screen and this line disagree.
-  var LEDGER_VERSION = '8.8';
+  var LEDGER_VERSION = '8.9';
   document.getElementById('ledgerVersion').textContent = 'v' + LEDGER_VERSION;
   var STORE_KEY = 'uplift-ledger-v3';
   var entries = [], targets = {}, editId = null;
@@ -586,8 +589,8 @@
     if(!cbOn){ c.style.display='none'; c.textContent=''; return; }
     var st = cbFieldState(f);
     c.style.display = 'block';
-    if(st==='set'){ c.style.color='#6FC28B'; c.textContent = '\u2713 Callback ' + fmtCallbackLong(f.value); }
-    else if(st==='partial'){ c.style.color='#E4B45A'; c.textContent = 'Not complete yet \u2014 it needs a date and a time'; }
+    if(st==='set'){ c.style.color='var(--good)'; c.textContent = '\u2713 Callback ' + fmtCallbackLong(f.value); }
+    else if(st==='partial'){ c.style.color='var(--brass)'; c.textContent = 'Not complete yet \u2014 it needs a date and a time'; }
     else { c.style.color='var(--muted)'; c.textContent = 'Pick a date and time, then OK'; }
   }
   var bbAutoZero = false;   // true while the 0 in 'paying before' was auto-filled for Broadband
@@ -844,7 +847,7 @@
       var span = document.createElement('span'); span.textContent = msg;
       var btn = document.createElement('button');
       btn.textContent = actionLabel;
-      btn.style.cssText = 'margin-left:12px;background:#E4B45A;color:#0D1420;border:none;border-radius:6px;padding:3px 12px;font-weight:700;font-size:12px;font-family:\'Archivo\',sans-serif;cursor:pointer';
+      btn.style.cssText = 'margin-left:12px;background:var(--brass);color:var(--ink);border:none;border-radius:6px;padding:3px 12px;font-weight:700;font-size:12px;font-family:\'Archivo\',sans-serif;cursor:pointer';
       btn.addEventListener('click', function(){
         clearTimeout(toast._t);
         t.style.display='none';
@@ -897,11 +900,11 @@
       ? 'Storage is full — nothing has been saved since this appeared.'
       : 'This browser is blocking saved data — nothing is being saved.';
     el.innerHTML =
-      '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#3A1F1C;border:1px solid #DE6E5C;border-radius:12px;padding:12px 14px">'+
+      '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--down-bg);border:1px solid var(--down);border-radius:12px;padding:12px 14px">'+
         '<span style="font-size:18px;line-height:1">⚠️</span>'+
-        '<span style="flex:1 1 200px;font-family:\'IBM Plex Mono\',monospace;font-size:12px;color:#E9EEF6">'+
+        '<span style="flex:1 1 200px;font-family:\'IBM Plex Mono\',monospace;font-size:12px;color:var(--text)">'+
           msg+' Download a backup now — this shift’s work is lost when the tab closes.</span>'+
-        '<button id="storageBackupBtn" style="background:#E4B45A;color:#0D1420;border:none;border-radius:8px;padding:8px 14px;font-weight:700;font-size:13px;font-family:\'Archivo\',sans-serif;cursor:pointer">Back up now</button>'+
+        '<button id="storageBackupBtn" style="background:var(--brass);color:var(--ink);border:none;border-radius:8px;padding:8px 14px;font-weight:700;font-size:13px;font-family:\'Archivo\',sans-serif;cursor:pointer">Back up now</button>'+
       '</div>';
     el.style.display='block';
     document.getElementById('storageBackupBtn').addEventListener('click', backupJSON);
@@ -933,14 +936,14 @@
       ? st.count+' call'+plural+' logged, nothing backed up yet'
       : st.count+' call'+plural+' since your last backup';
 
-    var bd = urgent ? '#DE6E5C' : '#9C7C3E';
+    var bd = urgent ? 'var(--down)' : 'var(--brass-dim)';
     el.style.display='block';
     el.innerHTML =
-      '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#16202F;border:1px solid '+bd+';border-radius:12px;padding:12px 14px">'+
+      '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--panel);border:1px solid '+bd+';border-radius:12px;padding:12px 14px">'+
         '<span style="font-size:18px;line-height:1">'+(urgent?'\u26A0\uFE0F':'\uD83D\uDCBE')+'</span>'+
-        '<span style="flex:1 1 180px;font-family:\'IBM Plex Mono\',monospace;font-size:12px;color:#E9EEF6">'+msg+'</span>'+
-        '<button id="backupExport" style="background:#E4B45A;color:#0D1420;border:none;border-radius:8px;padding:8px 14px;font-weight:700;font-size:13px;font-family:\'Archivo\',sans-serif;cursor:pointer">Back up now</button>'+
-        '<button id="backupLater" style="background:transparent;color:#8CA0BA;border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:12px;font-family:\'IBM Plex Mono\',monospace;cursor:pointer">Later</button>'+
+        '<span style="flex:1 1 180px;font-family:\'IBM Plex Mono\',monospace;font-size:12px;color:var(--text)">'+msg+'</span>'+
+        '<button id="backupExport" style="background:var(--brass);color:var(--ink);border:none;border-radius:8px;padding:8px 14px;font-weight:700;font-size:13px;font-family:\'Archivo\',sans-serif;cursor:pointer">Back up now</button>'+
+        '<button id="backupLater" style="background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:12px;font-family:\'IBM Plex Mono\',monospace;cursor:pointer">Later</button>'+
       '</div>';
     document.getElementById('backupExport').addEventListener('click', backupJSON);
     document.getElementById('backupLater').addEventListener('click', function(){
@@ -951,7 +954,7 @@
 
   function fireEasyFive(count){
     if(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    var colors=['#6FC28B','#E4B45A','#E9EEF6'];
+    var colors=['var(--good)','var(--brass)','var(--text)'];
     var cx=window.innerWidth/2, cy=window.innerHeight*0.4;
     for(var i=0;i<36;i++){
       (function(idx){
@@ -970,7 +973,7 @@
     }
     var b=document.createElement('div');
     b.textContent='🖐️ EASY '+count+'!';
-    b.style.cssText='position:fixed;top:40%;left:50%;transform:translate(-50%,-50%);z-index:101;font-family:Archivo,sans-serif;font-weight:700;font-size:32px;color:#6FC28B;text-shadow:0 4px 24px rgba(0,0,0,.6);pointer-events:none;white-space:nowrap;';
+    b.style.cssText='position:fixed;top:40%;left:50%;transform:translate(-50%,-50%);z-index:101;font-family:Archivo,sans-serif;font-weight:700;font-size:32px;color:var(--good);text-shadow:0 4px 24px rgba(0,0,0,.6);pointer-events:none;white-space:nowrap;';
     document.body.appendChild(b);
     var ba=b.animate([
       {transform:'translate(-50%,-50%) scale(.5) rotate(-6deg)',opacity:0},
@@ -986,7 +989,7 @@
   }
   // falling confetti, shared by the broadband and double celebrations
   function dropConfetti(n){
-    var colors=['#E4B45A','#6D8FB5','#E9EEF6','#9C7C3E','#6FC28B'];
+    var colors=['var(--brass)','var(--info)','var(--text)','var(--brass-dim)','var(--good)'];
     for(var i=0;i<n;i++){
       (function(idx){
         var p=document.createElement('div');
@@ -1017,7 +1020,7 @@
   function fireCelebration(){
     if(reducedMotion()) return;
     dropConfetti(80);
-    showBanner('<div style="font-size:34px;color:#E4B45A;white-space:nowrap">\uD83C\uDF89 BROADBAND! \uD83C\uDF89</div>', 1600);
+    showBanner('<div style="font-size:34px;color:var(--brass);white-space:nowrap">\uD83C\uDF89 BROADBAND! \uD83C\uDF89</div>', 1600);
   }
   // Broadband sale AND the day's 5th lead on the same call — one moment, not two
   // animations fighting over the same patch of screen.
@@ -1025,8 +1028,8 @@
     if(reducedMotion()) return;
     dropConfetti(110);
     showBanner(
-      '<div style="font-size:34px;color:#E4B45A;white-space:nowrap">\uD83C\uDF89 BROADBAND! \uD83C\uDF89</div>'+
-      '<div style="font-size:24px;color:#6FC28B;margin-top:6px;white-space:nowrap">\uFF0B EASY '+count+'!</div>',
+      '<div style="font-size:34px;color:var(--brass);white-space:nowrap">\uD83C\uDF89 BROADBAND! \uD83C\uDF89</div>'+
+      '<div style="font-size:24px;color:var(--good);margin-top:6px;white-space:nowrap">\uFF0B EASY '+count+'!</div>',
       1900);
   }
 
@@ -1154,7 +1157,7 @@
     if(callCount>0){
       var convPct = Math.round(saleCallN/callCount*1000)/10;
       convText.textContent = 'converted ' + saleCallN + ' of ' + callCount + ' \u00b7 ' + convPct + '%';
-      convText.style.color = convPct>=50 ? '#6FC28B' : (convPct>0 ? '#E9EEF6' : '#DE6E5C');
+      convText.style.color = convPct>=50 ? 'var(--good)' : (convPct>0 ? 'var(--text)' : 'var(--down)');
       convRow.style.display = 'flex';
     } else {
       convRow.style.display = 'none';
@@ -1173,20 +1176,20 @@
     var chips = '';
     var dsoN = (cnt['Device']||0)+(cnt['SIM']||0)+(cnt['Other']||0);
     var bbTot = cnt['Broadband']||0;
-    if(dsoN) chips += '<div class="pb count" style="border-color:#9C7C3E"><span class="n">Transactions</span><span class="v" style="color:#E4B45A">×'+dsoN+'</span></div>';
-    if(bbTot) chips += '<div class="pb count" style="border-color:#9C7C3E"><span class="n">Broadband</span><span class="v" style="color:#E4B45A">×'+bbTot+'</span></div>';
-    ['Device','SIM','Other'].forEach(function(pp){ if(cnt[pp]) chips += '<div class="pb count"><span class="n">'+pp+'</span><span class="v" style="color:#E9EEF6">×'+cnt[pp]+'</span></div>'; });
+    if(dsoN) chips += '<div class="pb count" style="border-color:var(--brass-dim)"><span class="n">Transactions</span><span class="v" style="color:var(--brass)">×'+dsoN+'</span></div>';
+    if(bbTot) chips += '<div class="pb count" style="border-color:var(--brass-dim)"><span class="n">Broadband</span><span class="v" style="color:var(--brass)">×'+bbTot+'</span></div>';
+    ['Device','SIM','Other'].forEach(function(pp){ if(cnt[pp]) chips += '<div class="pb count"><span class="n">'+pp+'</span><span class="v" style="color:var(--text)">×'+cnt[pp]+'</span></div>'; });
     var sgN=0, insN=0;
     me.forEach(function(e){ if(e.sg) sgN++; if(e.ins) insN++; });
-    if(sgN) chips += '<div class="pb count"><span class="n">SG</span><span class="v" style="color:#E9EEF6">×'+sgN+'</span></div>';
-    if(insN) chips += '<div class="pb count"><span class="n">Insurance</span><span class="v" style="color:#E9EEF6">×'+insN+'</span></div>';
+    if(sgN) chips += '<div class="pb count"><span class="n">SG</span><span class="v" style="color:var(--text)">×'+sgN+'</span></div>';
+    if(insN) chips += '<div class="pb count"><span class="n">Insurance</span><span class="v" style="color:var(--text)">×'+insN+'</span></div>';
     var em=0; Object.keys(easy).forEach(function(k){ if(monthKey(k)===month) em+=easy[k]; });
-    if(em) chips += '<div class="pb count"><span class="n">Easy leads</span><span class="v" style="color:#E9EEF6">×'+em+'</span></div>';
+    if(em) chips += '<div class="pb count"><span class="n">Easy leads</span><span class="v" style="color:var(--text)">×'+em+'</span></div>';
     pcEl.innerHTML = chips ? '<span class="pblbl">Sold</span>'+chips : '';
 
     // call mix
-    var MIXC = {'Device':'#E4B45A','SIM':'#9C7C3E','Broadband':'#6D8FB5','Other':'#55657E',
-                'No sale':'#DE6E5C','Internal':'#8E7CA8'};
+    var MIXC = {'Device':'var(--brass)','SIM':'var(--brass-dim)','Broadband':'var(--info)','Other':'var(--faint)',
+                'No sale':'var(--down)','Internal':'var(--internal)'};
     // The mix splits no-sales into customer no-sales and internal calls — an internal
     // call isn't a lost sale, so lumping them together hides what the day looked like.
     // Kept separate from `cnt`, which the Sold section and the Broadband target use.
@@ -1205,7 +1208,7 @@
         var n = mixCnt[pp]||0; if(!n) return;
         var pv = n/me.length*100;
         bar += '<div style="width:'+pv+'%;background:'+MIXC[pp]+'" title="'+pp+'"></div>';
-        leg += '<span style="font-family:\'IBM Plex Mono\',monospace;font-size:12px;color:#8CA0BA"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+MIXC[pp]+';margin-right:5px"></span>'+pp+' <span style="color:#E9EEF6;font-weight:600">'+pv.toFixed(0)+'%</span> ('+n+')</span>';
+        leg += '<span style="font-family:\'IBM Plex Mono\',monospace;font-size:12px;color:var(--muted)"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+MIXC[pp]+';margin-right:5px"></span>'+pp+' <span style="color:var(--text);font-weight:600">'+pv.toFixed(0)+'%</span> ('+n+')</span>';
       });
       document.getElementById('mixBar').innerHTML = bar;
       document.getElementById('mixLegend').innerHTML = leg;
@@ -1277,9 +1280,9 @@
       var valPart;
       if(editingT===r.k){
         valPart = '<input id="tInput" inputmode="decimal" value="'+t+'" style="width:70px;padding:3px 8px;font-size:12px"> '+
-          '<button data-tset="'+r.k+'" style="background:#E4B45A;color:#0D1420;border:none;border-radius:6px;padding:3px 10px;font-weight:600;font-size:12px;cursor:pointer">Set</button>';
+          '<button data-tset="'+r.k+'" style="background:var(--brass);color:var(--ink);border:none;border-radius:6px;padding:3px 10px;font-weight:600;font-size:12px;cursor:pointer">Set</button>';
       } else {
-        valPart = '<button data-tk="'+r.k+'" style="background:none;border:none;color:#E4B45A;font-family:\'IBM Plex Mono\',monospace;font-size:12px;text-decoration:underline;cursor:pointer">'+t+'%</button>';
+        valPart = '<button data-tk="'+r.k+'" style="background:none;border:none;color:var(--brass);font-family:\'IBM Plex Mono\',monospace;font-size:12px;text-decoration:underline;cursor:pointer">'+t+'%</button>';
       }
       // last month's figure for this metric, with direction arrow
       var cmpTxt = null;
@@ -1287,21 +1290,21 @@
         var pv = prevM[r.k];
         var diff = r.actual - pv;
         var arrow = Math.abs(diff) < 0.05 ? '\u2013' : (diff > 0 ? '\u25b4' : '\u25be');
-        var arrowCol = Math.abs(diff) < 0.05 ? '#8CA0BA' : (diff > 0 ? '#6FC28B' : '#DE6E5C');
-        cmpTxt = '<span style="color:#55657E">last month '+pv.toFixed(1)+'%</span> '+
+        var arrowCol = Math.abs(diff) < 0.05 ? 'var(--muted)' : (diff > 0 ? 'var(--good)' : 'var(--down)');
+        cmpTxt = '<span style="color:var(--faint)">last month '+pv.toFixed(1)+'%</span> '+
                  '<span style="color:'+arrowCol+'">'+arrow+'</span>';
       }
       tHtml += '<div style="margin-bottom:12px">'+
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">'+
-          '<span style="font-size:11px;color:#8CA0BA;letter-spacing:.1em;text-transform:uppercase">'+r.label+'</span>'+
+          '<span style="font-size:11px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase">'+r.label+'</span>'+
           '<span class="mono" style="font-size:12px;display:flex;align-items:center;gap:4px">'+
-            '<span style="color:'+(met?'#6FC28B':'#E9EEF6')+'">'+aTxt+'</span>'+
-            '<span style="color:#8CA0BA">/</span>'+ valPart +
-            (met?'<span style="color:#6FC28B"> \u2713</span>':'')+
+            '<span style="color:'+(met?'var(--good)':'var(--text)')+'">'+aTxt+'</span>'+
+            '<span style="color:var(--muted)">/</span>'+ valPart +
+            (met?'<span style="color:var(--good)"> \u2713</span>':'')+
           '</span>'+
         '</div>'+
-        '<div class="rail"><div style="height:100%;width:'+(prog*100)+'%;background:linear-gradient(90deg,'+(met?'#3E7A56,#6FC28B':'#9C7C3E,#E4B45A')+');border-radius:5px"></div></div>'+
-        (needTxt? '<div style="font-family:\'IBM Plex Mono\',monospace;font-size:11px;color:'+(met?'#6FC28B':'#8CA0BA')+';margin-top:4px;text-align:right">'+needTxt+'</div>' : '')+
+        '<div class="rail"><div style="height:100%;width:'+(prog*100)+'%;background:linear-gradient(90deg,'+(met?'var(--good-dim),var(--good)':'var(--brass-dim),var(--brass)')+');border-radius:5px"></div></div>'+
+        (needTxt? '<div style="font-family:\'IBM Plex Mono\',monospace;font-size:11px;color:'+(met?'var(--good)':'var(--muted)')+';margin-top:4px;text-align:right">'+needTxt+'</div>' : '')+
         (cmpTxt? '<div style="font-family:\'IBM Plex Mono\',monospace;font-size:10px;margin-top:2px;text-align:right">'+cmpTxt+'</div>' : '')+
       '</div>';
     });
@@ -1342,7 +1345,7 @@
       div.className = 'entry';
       if(s.id===editingSpot){
         var dv = spotDraft || { name: s.name, pts: s.points, count: s.count };
-        var fld = 'background:#0D1420;border:1px solid var(--brass-dim);border-radius:6px;color:var(--text);padding:5px 8px;font-size:13px;min-width:0';
+        var fld = 'background:var(--ink);border:1px solid var(--brass-dim);border-radius:6px;color:var(--text);padding:5px 8px;font-size:13px;min-width:0';
         div.innerHTML =
           '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1">'+
             '<input id="spotEditName" aria-label="Item name" value="'+esc(String(dv.name))+'" style="'+fld+';flex:2 1 140px">'+
@@ -1382,14 +1385,14 @@
     var tc = isCur ? (easy[tk]||0) : 0;
     var ec = document.getElementById('easyCount');
     ec.textContent = tc;
-    ec.style.color = tc>=5 ? '#6FC28B' : '#E9EEF6';
+    ec.style.color = tc>=5 ? 'var(--good)' : 'var(--text)';
     var incB=document.getElementById('easyInc'), decB=document.getElementById('easyDec');
     incB.disabled = !isCur; decB.disabled = !isCur;
     incB.style.opacity = isCur ? '1' : '0.4'; decB.style.opacity = isCur ? '1' : '0.4';
     var filled = tc===0 ? 0 : ((tc-1)%5)+1;
     var pips='';
     for(var pi=0;pi<5;pi++){
-      pips += '<span style="width:10px;height:10px;border-radius:50%;display:inline-block;background:'+(pi<filled?'#6FC28B':'transparent')+';border:1px solid '+(pi<filled?'#6FC28B':'#2A3A52')+'"></span>';
+      pips += '<span style="width:10px;height:10px;border-radius:50%;display:inline-block;background:'+(pi<filled?'var(--good)':'transparent')+';border:1px solid '+(pi<filled?'var(--good)':'var(--line)')+'"></span>';
     }
     document.getElementById('easyPips').innerHTML = pips;
     document.getElementById('easyMonth').textContent = em + ' this month';
@@ -1405,15 +1408,15 @@
     else {
       oe.style.display='block';
       oe.innerHTML =
-        '<div class="mono" style="font-size:10px;color:#55657E;letter-spacing:.08em;text-align:center;margin-bottom:6px">OTHER DAYS</div>'+
+        '<div class="mono" style="font-size:10px;color:var(--faint);letter-spacing:.08em;text-align:center;margin-bottom:6px">OTHER DAYS</div>'+
         '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">'+
         otherDays.map(function(k){
           var dd = new Date(k+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'});
           // a lead dated ahead of today is almost always a slip, so flag it
-          var col = (k > tk) ? '#E4B45A' : '#8CA0BA';
+          var col = (k > tk) ? 'var(--brass)' : 'var(--muted)';
           return '<span style="display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:3px 5px 3px 9px">'+
             '<span class="mono" style="font-size:11px;color:'+col+'">'+dd+' \u00d7'+easy[k]+'</span>'+
-            '<button data-eday="'+k+'" aria-label="Remove one lead from '+dd+'" style="background:transparent;border:1px solid var(--line);border-radius:5px;color:#8CA0BA;font-size:12px;line-height:1;padding:2px 7px;cursor:pointer;font-family:\'IBM Plex Mono\',monospace">\u2212</button>'+
+            '<button data-eday="'+k+'" aria-label="Remove one lead from '+dd+'" style="background:transparent;border:1px solid var(--line);border-radius:5px;color:var(--muted);font-size:12px;line-height:1;padding:2px 7px;cursor:pointer;font-family:\'IBM Plex Mono\',monospace">\u2212</button>'+
           '</span>';
         }).join('')+'</div>';
       oe.querySelectorAll('[data-eday]').forEach(function(b){
@@ -1453,7 +1456,7 @@
       }
       var dTot = total - prevTotal;
       var arw = Math.abs(dTot) < 0.005 ? '\u2013' : (dTot > 0 ? '\u25b4' : '\u25be');
-      var arwCol = Math.abs(dTot) < 0.005 ? '#8CA0BA' : (dTot > 0 ? '#6FC28B' : '#DE6E5C');
+      var arwCol = Math.abs(dTot) < 0.005 ? 'var(--muted)' : (dTot > 0 ? 'var(--good)' : 'var(--down)');
       lmNote.innerHTML = label+' '+gbp(prevTotal,true)+
         ' <span style="color:'+arwCol+'">'+arw+'</span>';
       lmNote.style.display = 'block';
@@ -1498,13 +1501,13 @@
       if(e.note && String(e.note).trim()){
         noteBtn = e.noteDone
           ? '<button data-noteadd="'+e.id+'" style="margin-left:6px;background:transparent;color:var(--brass);border:1px solid var(--brass-dim);border-radius:5px;padding:1px 8px;font-size:10px;font-family:\'IBM Plex Mono\',monospace;cursor:pointer;vertical-align:middle">add</button>'
-          : '<button data-noteremove="'+e.id+'" style="margin-left:6px;background:transparent;color:#8CA0BA;border:1px solid var(--line);border-radius:5px;padding:1px 8px;font-size:10px;font-family:\'IBM Plex Mono\',monospace;cursor:pointer;vertical-align:middle">remove</button>';
+          : '<button data-noteremove="'+e.id+'" style="margin-left:6px;background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:1px 8px;font-size:10px;font-family:\'IBM Plex Mono\',monospace;cursor:pointer;vertical-align:middle">remove</button>';
       }
       div.innerHTML =
         '<div class="who">'+
           '<div class="name">'+esc(e.product||'Other')+(isBest?' <span class="star">★ best</span>':'')+'</div>'+
           '<div class="meta">'+ new Date(e.date+'T00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'}) +
-            (e.internal? ' <span style="color:#6D8FB5">· Internal</span>':'') +
+            (e.internal? ' <span style="color:var(--info)">· Internal</span>':'') +
             (e.sg? ' <span class="ptag">· SG</span>':'') + (e.ins? ' <span class="ptag">· Insurance</span>':'') +
             (e.note? ' · <span style="'+(e.noteDone?'opacity:.5;text-decoration:line-through':'')+'">'+esc(e.note)+'</span>'+noteBtn:'') +'</div>'+
         '</div>'+
@@ -1554,18 +1557,18 @@
         sep.className = 'daySep'; sep.setAttribute('data-day', gDay);
         sep.innerHTML = '<span>'+new Date(gDay+'T00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})+
           ' · '+fig.calls+' call'+(fig.calls===1?'':'s')+'</span>'+
-          '<span class="daySepTotal" style="color:'+(fig.total>0?'var(--brass)':(fig.total<0?'#DE6E5C':'var(--muted)'))+'">'+gbp(fig.total,true)+'</span>';
+          '<span class="daySepTotal" style="color:'+(fig.total>0?'var(--brass)':(fig.total<0?'var(--down)':'var(--muted)'))+'">'+gbp(fig.total,true)+'</span>';
         list.appendChild(sep);
       }
       if(g.type==='call'){
         var items = g.items;
         var callTotal = items.reduce(function(a,e){return a+(e.after-e.before);},0);
         var wrap = document.createElement('div');
-        wrap.style.cssText = 'background:#0D1420;border:1px solid #9C7C3E;border-radius:10px;padding:10px 12px';
+        wrap.style.cssText = 'background:var(--ink);border:1px solid var(--brass-dim);border-radius:10px;padding:10px 12px';
         var head = document.createElement('div');
         head.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px';
-        head.innerHTML = '<span class="mono" style="font-size:11px;color:#E4B45A">1 call · '+items.length+' sales</span>'+
-          '<span class="mono" style="font-size:11px;color:#8CA0BA">'+sdate(items[0].date)+'<span style="color:'+(callTotal>=0?'#E4B45A':'#DE6E5C')+';font-weight:600;margin-left:8px">'+gbp(callTotal,true)+'</span></span>';
+        head.innerHTML = '<span class="mono" style="font-size:11px;color:var(--brass)">1 call · '+items.length+' sales</span>'+
+          '<span class="mono" style="font-size:11px;color:var(--muted)">'+sdate(items[0].date)+'<span style="color:'+(callTotal>=0?'var(--brass)':'var(--down)')+';font-weight:600;margin-left:8px">'+gbp(callTotal,true)+'</span></span>';
         wrap.appendChild(head);
         var inner = document.createElement('div');
         inner.style.cssText = 'display:flex;flex-direction:column;gap:8px';
@@ -1583,7 +1586,7 @@
       var kind = g.kind || 'No sale';
       var nonSale = (kind==='No sale' || kind==='Internal');
       var stackTotal = g.items.reduce(function(a,e){ return a+(e.after-e.before); },0);
-      var cntCol = kind==='Internal' ? '#8E7CA8' : (kind==='No sale' ? '#DE6E5C' : '#E4B45A');
+      var cntCol = kind==='Internal' ? 'var(--internal)' : (kind==='No sale' ? 'var(--down)' : 'var(--brass)');
       // keep the best-call marker visible even when its row is collapsed inside a stack
       var hasBest = best && me.length>1 && best.d>0 &&
                     g.items.some(function(e){ return e.id===best.e.id; });
@@ -1594,13 +1597,13 @@
                    (insN ? ' <span class="ptag">· Insurance ×'+insN+'</span>' : '');
       head2.innerHTML =
         '<div class="who">'+
-          '<div class="name" style="color:#8CA0BA">'+esc(kind)+
+          '<div class="name" style="color:var(--muted)">'+esc(kind)+
             ' <span style="color:'+cntCol+'">×'+g.items.length+'</span>'+
             (hasBest?' <span class="star">★ best</span>':'')+'</div>'+
           '<div class="meta">'+range+addons+'</div>'+
         '</div>'+
-        '<span class="mono" style="font-size:11px;color:#8CA0BA">'+
-          (nonSale ? '' : '<span style="color:'+(stackTotal>=0?'#E4B45A':'#DE6E5C')+';font-weight:600;margin-right:8px">'+gbp(stackTotal,true)+'</span>')+
+        '<span class="mono" style="font-size:11px;color:var(--muted)">'+
+          (nonSale ? '' : '<span style="color:'+(stackTotal>=0?'var(--brass)':'var(--down)')+';font-weight:600;margin-right:8px">'+gbp(stackTotal,true)+'</span>')+
           (open?'▾ collapse':'tap to expand ▸')+
         '</span>';
       list.appendChild(head2);
@@ -1660,10 +1663,10 @@
     if(!el) return;
     var over = left < 0;
     el.textContent = over ? '+'+fmtHMS(left) : fmtHMS(left);
-    el.style.color = over ? '#DE6E5C' : (st.since && left<=BREAK_WARN_MS ? '#E4B45A' : 'var(--text)');
+    el.style.color = over ? 'var(--down)' : (st.since && left<=BREAK_WARN_MS ? 'var(--brass)' : 'var(--text)');
     stEl.textContent = over ? (st.since ? 'over \u00b7 on break' : 'over today\u2019s allowance')
                             : (st.since ? 'left \u00b7 on break' : 'left today');
-    stEl.style.color = over ? '#DE6E5C' : 'var(--muted)';
+    stEl.style.color = over ? 'var(--down)' : 'var(--muted)';
     tg.innerHTML = st.since ? '&#10074;&#10074; Back' : '&#9654; Start';
     tg.classList.toggle('active', !!st.since);
     // the two notices, once a day each, and only while a break is running
@@ -1724,9 +1727,9 @@
         '<div style="font-size:9px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin-top:2px">'+l+'</div>'+
       '</div>';
     }
-    var upliftCol = isEmpty ? 'var(--muted)' : (total>0 ? 'var(--brass)' : (total<0 ? '#DE6E5C' : 'var(--text)'));
-    var convCol = calls ? (sales/calls>=0.5 ? '#6FC28B' : 'var(--text)') : 'var(--muted)';
-    var leadCol = isEmpty ? 'var(--muted)' : (leadsToday>=5 ? '#6FC28B' : 'var(--text)');
+    var upliftCol = isEmpty ? 'var(--muted)' : (total>0 ? 'var(--brass)' : (total<0 ? 'var(--down)' : 'var(--text)'));
+    var convCol = calls ? (sales/calls>=0.5 ? 'var(--good)' : 'var(--text)') : 'var(--muted)';
+    var leadCol = isEmpty ? 'var(--muted)' : (leadsToday>=5 ? 'var(--good)' : 'var(--text)');
     document.getElementById('todayBody').innerHTML =
       cell(gbp(total,true), 'Household', upliftCol) +
       cell(calls, 'Calls', isEmpty ? 'var(--muted)' : undefined) +
@@ -1821,9 +1824,9 @@
            'T'+p(d.getHours())+':'+p(d.getMinutes());
   }
   function callbackColour(status){
-    if(status==='overdue') return '#DE6E5C';
-    if(status==='noanswer') return '#6D8FB5';
-    if(status==='soon') return '#E4B45A';
+    if(status==='overdue') return 'var(--down)';
+    if(status==='noanswer') return 'var(--info)';
+    if(status==='soon') return 'var(--brass)';
     return null;
   }
   function fmtCallback(iso){
@@ -1868,28 +1871,28 @@
       var dt = new Date(e.date+'T00:00:00')
                  .toLocaleDateString('en-GB',{day:'numeric', month:'short'});
       var prod = e.product||'Other';
-      var prodCol = prod==='No sale' ? '#DE6E5C' : 'var(--brass)';
+      var prodCol = prod==='No sale' ? 'var(--down)' : 'var(--brass)';
       var att = e.attempts || 0;
-      var attCol = att===0 ? '#55657E' : (att>=3 ? '#E4B45A' : 'var(--text)');
+      var attCol = att===0 ? 'var(--faint)' : (att>=3 ? 'var(--brass)' : 'var(--text)');
       var status = callbackStatus(e);
       var edge = callbackColour(status) || prodCol;
       var sbtn = 'flex:none;width:26px;height:26px;background:transparent;border:1px solid var(--line);'+
-                 'border-radius:6px;color:#8CA0BA;font-size:14px;line-height:1;cursor:pointer;'+
+                 'border-radius:6px;color:var(--muted);font-size:14px;line-height:1;cursor:pointer;'+
                  'font-family:\'IBM Plex Mono\',monospace;padding:0';
 
       // status pill, only once a callback is scheduled
       var pill = '';
       if(status==='overdue'){
-        pill = '<span class="mono" style="font-size:10px;color:#DE6E5C;border:1px solid #DE6E5C;border-radius:5px;padding:1px 7px">overdue</span>';
+        pill = '<span class="mono" style="font-size:10px;color:var(--down);border:1px solid var(--down);border-radius:5px;padding:1px 7px">overdue</span>';
       } else if(status==='noanswer'){
-        pill = '<span class="mono" style="font-size:10px;color:#6D8FB5;border:1px solid #6D8FB5;border-radius:5px;padding:1px 7px">no answer &times;'+(e.attempts||0)+'</span>';
+        pill = '<span class="mono" style="font-size:10px;color:var(--info);border:1px solid var(--info);border-radius:5px;padding:1px 7px">no answer &times;'+(e.attempts||0)+'</span>';
       } else if(status==='soon'){
-        pill = '<span class="mono" style="font-size:10px;color:#E4B45A;border:1px solid #E4B45A;border-radius:5px;padding:1px 7px">due soon</span>';
+        pill = '<span class="mono" style="font-size:10px;color:var(--brass);border:1px solid var(--brass);border-radius:5px;padding:1px 7px">due soon</span>';
       } else if(status==='later'){
-        pill = '<span class="mono" style="font-size:10px;color:#8CA0BA">'+fmtCallback(e.callbackAt)+'</span>';
+        pill = '<span class="mono" style="font-size:10px;color:var(--muted)">'+fmtCallback(e.callbackAt)+'</span>';
       }
 
-      return '<div style="padding:10px 12px;margin-top:8px;background:#0D1420;border:1px solid var(--line);border-left:3px solid '+edge+';border-radius:8px">'+
+      return '<div style="padding:10px 12px;margin-top:8px;background:var(--ink);border:1px solid var(--line);border-left:3px solid '+edge+';border-radius:8px">'+
         '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">'+
           '<span class="mono" style="font-size:11px;color:'+prodCol+'">'+esc(prod)+'</span>'+
           '<span style="display:flex;align-items:center;gap:8px">'+ pill +
@@ -1901,9 +1904,9 @@
           'style="font-size:13px;line-height:1.4;margin-top:4px;cursor:text;border-radius:6px;'+
           'padding:2px 4px;margin-left:-4px;margin-right:-4px;'+
           (e.note && String(e.note).trim() ? 'color:var(--text)">'+esc(e.note)
-                                           : 'color:#55657E;font-style:italic">no note &middot; click to add')+'</div>'+
+                                           : 'color:var(--faint);font-style:italic">no note &middot; click to add')+'</div>'+
         '<div style="display:flex;align-items:center;gap:6px;margin-top:8px">'+
-          '<span class="mono" style="font-size:10px;color:#55657E;letter-spacing:.05em">CALL BACK</span>'+
+          '<span class="mono" style="font-size:10px;color:var(--faint);letter-spacing:.05em">CALL BACK</span>'+
           '<input type="datetime-local" data-cbat="'+e.id+'" value="'+(e.callbackAt||'')+'" '+
             'style="flex:1;min-width:0;background:transparent;border:1px solid var(--line);border-radius:6px;'+
             'color:var(--text);font-family:\'IBM Plex Mono\',monospace;font-size:11px;padding:3px 6px">'+
@@ -1919,7 +1922,7 @@
           '</div>'+
           '<span style="display:flex;gap:6px">'+
           '<button data-notecall="'+e.id+'" style="flex:none;background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:4px 12px;font-size:11px;font-family:\'IBM Plex Mono\',monospace;cursor:pointer">edit</button>'+
-          '<button data-notedone="'+e.id+'" style="flex:none;background:transparent;color:#6FC28B;border:1px solid #6FC28B;border-radius:6px;padding:4px 12px;font-size:11px;font-family:\'IBM Plex Mono\',monospace;cursor:pointer">done</button>'+
+          '<button data-notedone="'+e.id+'" style="flex:none;background:transparent;color:var(--good);border:1px solid var(--good);border-radius:6px;padding:4px 12px;font-size:11px;font-family:\'IBM Plex Mono\',monospace;cursor:pointer">done</button>'+
           '</span>'+
         '</div>'+
       '</div>';
@@ -2184,23 +2187,23 @@
       var when = fmtCallback(e.callbackAt);
       var col, head, icon;
       if(st==='noanswer'){
-        col = '#6D8FB5'; icon = '\u260E\uFE0F';
+        col = 'var(--info)'; icon = '\u260E\uFE0F';
         head = 'No answer after '+(e.attempts||0)+' attempts \u00b7 '+when;
       } else if(st==='overdue'){
-        col = '#DE6E5C'; icon = '\u26A0\uFE0F';
+        col = 'var(--down)'; icon = '\u26A0\uFE0F';
         head = 'Callback overdue \u00b7 '+when;
       } else {
-        col = '#E4B45A'; icon = '\u23F0';
+        col = 'var(--brass)'; icon = '\u23F0';
         head = 'Callback at '+when;
       }
-      return '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#16202F;'+
+      return '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--panel);'+
                'border:1px solid '+col+';border-radius:12px;padding:12px 14px;margin-bottom:8px">'+
         '<span style="font-size:18px;line-height:1">'+icon+'</span>'+
         '<div style="flex:1 1 200px;min-width:0">'+
           '<div class="mono" style="font-size:11px;color:'+col+';letter-spacing:.05em">'+head+'</div>'+
-          '<div style="font-size:13px;color:#E9EEF6;margin-top:2px">'+esc(e.note)+'</div>'+
+          '<div style="font-size:13px;color:var(--text);margin-top:2px">'+esc(e.note)+'</div>'+
         '</div>'+
-        '<button data-cbdismiss="'+e.id+'" style="flex:none;background:transparent;color:#8CA0BA;'+
+        '<button data-cbdismiss="'+e.id+'" style="flex:none;background:transparent;color:var(--muted);'+
           'border:1px solid var(--line);border-radius:8px;padding:5px 12px;font-size:11px;'+
           'font-family:\'IBM Plex Mono\',monospace;cursor:pointer">dismiss</button>'+
       '</div>';
@@ -2281,27 +2284,27 @@
       var dowNames = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
       var html = '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:5px">';
       dowNames.forEach(function(n){
-        html += '<div style="text-align:center;font-family:\'IBM Plex Mono\',monospace;font-size:10px;color:#8CA0BA;letter-spacing:.05em">'+n+'</div>';
+        html += '<div style="text-align:center;font-family:\'IBM Plex Mono\',monospace;font-size:10px;color:var(--muted);letter-spacing:.05em">'+n+'</div>';
       });
       var firstDow = new Date(yr, mo-1, 1).getDay();
       var lead = (firstDow===0) ? 6 : firstDow-1;
       for(var b=0;b<lead;b++){ html += '<div></div>'; }
       for(var d=1; d<=daysInMonth; d++){
-        var bg='transparent', bd='#2A3A52', col='#55657E', tappable=false;
+        var bg='transparent', bd='var(--line)', col='var(--faint)', tappable=false;
         var isFuture = (month > realKey) || (isCurrentMonth && d > todayDom);
         if(d <= lastColouredDay){
-          if(loggedDays[d]){ bg='#2E5A3E'; bd='#6FC28B'; col='#E9EEF6'; }   // green — calls logged
-          else { bg='#0D1420'; bd='#2A3A52'; col='#55657E'; }              // grey — past, nothing logged
+          if(loggedDays[d]){ bg='var(--good-bg)'; bd='var(--good)'; col='var(--text)'; }   // green — calls logged
+          else { bg='var(--ink)'; bd='var(--line)'; col='var(--faint)'; }              // grey — past, nothing logged
         } else if(isFuture){
           tappable = true;
-          if(plannedSet[d]){ bg='transparent'; bd='#E4B45A'; col='#E4B45A'; } // planned shift — hollow brass
-          else { bg='transparent'; bd='#2A3A52'; col='#8CA0BA'; }             // blank future
+          if(plannedSet[d]){ bg='transparent'; bd='var(--brass)'; col='var(--brass)'; } // planned shift — hollow brass
+          else { bg='transparent'; bd='var(--line)'; col='var(--muted)'; }             // blank future
         }
         var isToday = isCurrentMonth && d===todayDom;
         var cursor = tappable ? 'cursor:pointer;' : '';
         var dataAttr = tappable ? ' data-planday="'+d+'"' : '';
         html += '<div'+dataAttr+' style="text-align:center;font-family:\'IBM Plex Mono\',monospace;font-size:12px;padding:6px 0;border-radius:6px;'+cursor+
-                'background:'+bg+';border:1px solid '+(isToday?'#E4B45A':bd)+';color:'+col+'">'+d+'</div>';
+                'background:'+bg+';border:1px solid '+(isToday?'var(--brass)':bd)+';color:'+col+'">'+d+'</div>';
       }
       html += '</div>';
       grid.innerHTML = html;
@@ -2339,15 +2342,15 @@
       if(loggedCount === 0){ paceEl.style.display='none'; paceEl.innerHTML=''; return; }
       var totalWorkingDays = loggedCount + futurePlannedCount;
       var proj = ratePerDay * totalWorkingDays;
-      var verdict = '', col = '#E4B45A';
+      var verdict = '', col = 'var(--brass)';
       if(target){
-        if(proj >= target){ verdict = ' · clears target ✓'; col = '#6FC28B'; }
+        if(proj >= target){ verdict = ' · clears target ✓'; col = 'var(--good)'; }
         else { verdict = ' · ~' + gbp(target-proj) + ' under target'; }
       }
       paceEl.style.display = 'block';
       paceEl.innerHTML =
         '<div class="mono" style="font-size:13px;font-weight:600;color:'+col+'">On pace for ~'+gbp(proj,true)+verdict+'</div>'+
-        '<div class="mono" style="font-size:11px;color:#8CA0BA;margin-top:2px">projecting to '+totalWorkingDays+' working days ('+loggedCount+' logged + '+futurePlannedCount+' marked)</div>';
+        '<div class="mono" style="font-size:11px;color:var(--muted);margin-top:2px">projecting to '+totalWorkingDays+' working days ('+loggedCount+' logged + '+futurePlannedCount+' marked)</div>';
       return;
     }
 
@@ -2364,16 +2367,16 @@
     var projHi = monthTotal + ratePerDay * hiRemaining;
     if(projLo > projHi){ var tmp=projLo; projLo=projHi; projHi=tmp; }
     var rangeTxt = 'On pace for ~' + gbp(projLo,true) + ' – ' + gbp(projHi,true).replace(/^\+?£/,'£');
-    var verdict2 = '', col2 = '#E4B45A';
+    var verdict2 = '', col2 = 'var(--brass)';
     if(target){
       var mid = (projLo+projHi)/2;
-      if(mid >= target){ verdict2 = ' · clears target ✓'; col2 = '#6FC28B'; }
+      if(mid >= target){ verdict2 = ' · clears target ✓'; col2 = 'var(--good)'; }
       else { verdict2 = ' · ~' + gbp(target-mid) + ' under target'; }
     }
     paceEl.style.display = 'block';
     paceEl.innerHTML =
       '<div class="mono" style="font-size:13px;font-weight:600;color:'+col2+'">'+rangeTxt+verdict2+'</div>'+
-      '<div class="mono" style="font-size:11px;color:#8CA0BA;margin-top:2px">based on '+loggedCount+' working day'+(loggedCount===1?'':'s')+' · mark your shifts for a sharper figure</div>';
+      '<div class="mono" style="font-size:11px;color:var(--muted);margin-top:2px">based on '+loggedCount+' working day'+(loggedCount===1?'':'s')+' · mark your shifts for a sharper figure</div>';
   }
 
   // ---------- form ----------
@@ -2408,11 +2411,11 @@
     var a = parseFloat(document.getElementById('fAfter').value);
     var el = document.getElementById('deltaVal');
     var box = document.querySelector('.delta-preview');
-    if(isNaN(b)||isNaN(a)){ el.textContent='\u2014'; el.style.color='#8CA0BA'; box.style.borderColor='#2A3A52'; return; }
+    if(isNaN(b)||isNaN(a)){ el.textContent='\u2014'; el.style.color='var(--muted)'; box.style.borderColor='var(--line)'; return; }
     var d = (a-b) * (product==='No sale'?1:qty);
     el.textContent = gbp(d,true)+'/mo';
-    el.style.color = d>=0 ? '#E4B45A' : '#DE6E5C';
-    box.style.borderColor = d>=0 ? '#E4B45A' : '#DE6E5C';
+    el.style.color = d>=0 ? 'var(--brass)' : 'var(--down)';
+    box.style.borderColor = d>=0 ? 'var(--brass)' : 'var(--down)';
   }
   function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
 
@@ -2473,16 +2476,16 @@
     var box = document.getElementById('pendingBox');
     if(!pending.length){ box.style.display='none'; box.innerHTML=''; return; }
     box.style.display='block';
-    var html = '<div style="font-size:10px;color:#8CA0BA;letter-spacing:.12em;text-transform:uppercase;margin-bottom:8px">This call so far</div>';
+    var html = '<div style="font-size:10px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;margin-bottom:8px">This call so far</div>';
     pending.forEach(function(it,i){
       var q = Math.max(1, it.qty||1);
       var d = (it.after-it.before)*q;
       html += '<div style="display:flex;align-items:center;gap:8px;font-family:\'IBM Plex Mono\',monospace;font-size:12px;margin-bottom:6px">'+
-        '<span style="flex:1"><span style="color:#E9EEF6">'+(q>1?q+'\u00d7 ':'')+esc(it.product)+'</span>'+
-        (it.sg?' <span style="color:#9C7C3E">\u00b7 SG</span>':'')+(it.ins?' <span style="color:#9C7C3E">\u00b7 Insurance</span>':'')+
-        '<span style="color:#8CA0BA"> \u00b7 '+gbp(it.before)+'\u2192'+gbp(it.after)+'</span></span>'+
-        '<span style="color:'+(d>=0?'#E4B45A':'#DE6E5C')+';font-weight:600">'+gbp(d,true)+'</span>'+
-        '<button data-pdel="'+i+'" style="background:none;border:1px solid #2A3A52;color:#DE6E5C;border-radius:6px;padding:2px 7px;font-size:11px;font-family:\'IBM Plex Mono\',monospace;cursor:pointer">\u2715</button></div>';
+        '<span style="flex:1"><span style="color:var(--text)">'+(q>1?q+'\u00d7 ':'')+esc(it.product)+'</span>'+
+        (it.sg?' <span style="color:var(--brass-dim)">\u00b7 SG</span>':'')+(it.ins?' <span style="color:var(--brass-dim)">\u00b7 Insurance</span>':'')+
+        '<span style="color:var(--muted)"> \u00b7 '+gbp(it.before)+'\u2192'+gbp(it.after)+'</span></span>'+
+        '<span style="color:'+(d>=0?'var(--brass)':'var(--down)')+';font-weight:600">'+gbp(d,true)+'</span>'+
+        '<button data-pdel="'+i+'" style="background:none;border:1px solid var(--line);color:var(--down);border-radius:6px;padding:2px 7px;font-size:11px;font-family:\'IBM Plex Mono\',monospace;cursor:pointer">\u2715</button></div>';
     });
     box.innerHTML = html;
     updateSubmitLabel();
@@ -2885,7 +2888,7 @@
     var current = targets[month] || '';
     wrap.innerHTML = '<input id="targetInput" inputmode="decimal" placeholder="£/mo" value="'+current+'" '+
       'style="width:90px;padding:4px 8px;font-size:12px"> '+
-      '<button id="targetSave" style="background:#E4B45A;color:#0D1420;border:none;border-radius:6px;padding:4px 10px;font-weight:600;font-size:12px;cursor:pointer">Set</button>';
+      '<button id="targetSave" style="background:var(--brass);color:var(--ink);border:none;border-radius:6px;padding:4px 10px;font-weight:600;font-size:12px;cursor:pointer">Set</button>';
     var inp = document.getElementById('targetInput');
     inp.focus();
     function commit(){
