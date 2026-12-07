@@ -16,6 +16,11 @@
     /* the rest of the palette, named so every use reads from one place (v8.9) */
     --good:#6FC28B; --good-dim:#3E7A56; --good-bg:#2E5A3E;
     --faint:#55657E; --placeholder:#5A6B84; --info:#6D8FB5; --internal:#8E7CA8; --down-bg:#3A1F1C;
+    /* worked out from the primary and background when colours are changed (v9.1) */
+    --on-brass:#0D1420;
+    --brass-08:rgba(228,180,90,.08); --brass-15:rgba(228,180,90,.15);
+    --brass-20:rgba(228,180,90,.2); --brass-25:rgba(228,180,90,.25);
+    --line-50:rgba(42,58,82,.5);
   }
   *{box-sizing:border-box;margin:0;padding:0}
   body{background:var(--ink);color:var(--text);font-family:'Archivo',system-ui,sans-serif;min-height:100vh;padding-bottom:64px}
@@ -50,20 +55,20 @@
   label{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:6px;display:block}
   input{background:var(--ink);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:10px 12px;font-family:'IBM Plex Mono',monospace;font-size:14px;width:100%;outline:none}
   input::placeholder{color:var(--placeholder)}
-  input:focus,button:focus-visible{border-color:var(--brass)!important;box-shadow:0 0 0 2px rgba(228,180,90,.2)}
+  input:focus,button:focus-visible{border-color:var(--brass)!important;box-shadow:0 0 0 2px var(--brass-20)}
   input[type=date]{color-scheme:dark}
   .delta-preview{margin-top:14px;padding:10px 14px;border-radius:10px;background:var(--ink);border:1px dashed var(--line);display:flex;justify-content:space-between;align-items:center;font-family:'IBM Plex Mono',monospace;font-size:14px}
   .delta-preview .lbl{color:var(--muted);font-size:12px}
   #deltaVal{color:var(--muted);font-weight:600}
   .btn-row{display:flex;gap:10px;margin-top:14px}
-  .btn-primary{flex:1;background:var(--brass);color:var(--ink);border:none;border-radius:10px;padding:12px;font-weight:700;font-size:15px;font-family:'Archivo',sans-serif;cursor:pointer}
+  .btn-primary{flex:1;background:var(--brass);color:var(--on-brass);border:none;border-radius:10px;padding:12px;font-weight:700;font-size:15px;font-family:'Archivo',sans-serif;cursor:pointer}
   .btn-ghost{background:var(--panel-up);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:12px 16px;cursor:pointer;display:none}
   .list-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px}
   .list-head h2{margin:0}
   .chip{background:var(--panel-up);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-size:12px;font-family:'IBM Plex Mono',monospace;cursor:pointer;color:var(--muted)}
   .chip.brass{color:var(--brass)}
   .pchip{background:var(--ink);border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:8px 14px;font-family:'IBM Plex Mono',monospace;font-size:13px;cursor:pointer}
-  .pchip.active{background:var(--brass);border-color:var(--brass);color:var(--ink);font-weight:600}
+  .pchip.active{background:var(--brass);border-color:var(--brass);color:var(--on-brass);font-weight:600}
   .ptag{color:var(--brass-dim)}
   /* Pill rows (product breakdown, sold counters). row-gap matters because these
      wrap onto several lines once a few products are in play; without vertical
@@ -77,7 +82,7 @@
   .pb.count{background:var(--ink)}
   .pblbl{font-size:10px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;align-self:center;font-family:'Archivo',sans-serif}
   .sbtn{width:36px;height:36px;background:var(--panel-up);color:var(--text);border:1px solid var(--line);border-radius:8px;font-family:'IBM Plex Mono',monospace;font-size:16px;cursor:pointer}
-  .sbtn.plus{background:var(--brass);color:var(--ink);border:none;font-weight:700}
+  .sbtn.plus{background:var(--brass);color:var(--on-brass);border:none;font-weight:700}
   .entry{background:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
   .entry.best{border-color:var(--brass)}
   .entry .who{flex:1 1 140px;min-width:0}
@@ -119,7 +124,7 @@
   #shortcutPanel .sc-sub{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin-bottom:14px}
   #shortcutPanel .sc-group{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--brass);letter-spacing:.14em;text-transform:uppercase;margin:14px 0 7px}
   #shortcutPanel .sc-group:first-of-type{margin-top:0}
-  #shortcutPanel .sc-row{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:6px 0;border-bottom:1px solid rgba(42,58,82,.5)}
+  #shortcutPanel .sc-row{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:6px 0;border-bottom:1px solid var(--line-50)}
   #shortcutPanel .sc-row:last-child{border-bottom:none}
   #shortcutPanel .sc-desc{font-size:13px;color:var(--text)}
   #shortcutPanel .sc-keys{display:flex;gap:4px;flex-shrink:0}
@@ -157,14 +162,14 @@
   input[type="time"]::-webkit-calendar-picker-indicator:hover,
   input[type="month"]::-webkit-calendar-picker-indicator:hover{
     opacity:1;
-    background:rgba(228,180,90,.15);
+    background:var(--brass-15);
   }
   /* the field itself should read as clickable, since the whole box opens the picker */
   input[type="date"],input[type="datetime-local"],input[type="month"]{cursor:pointer}
 
   /* Notes in the callbacks card are click-to-edit. The hover tint is the only
      affordance — a permanent border on every row would make the card noisy. */
-  [data-noteedit]:hover{background:rgba(228,180,90,.08);box-shadow:inset 0 0 0 1px rgba(228,180,90,.25)}
+  [data-noteedit]:hover{background:var(--brass-08);box-shadow:inset 0 0 0 1px var(--brass-25)}
   [data-noteedit]:focus-visible{outline:2px solid var(--brass);outline-offset:1px}
   .noteEditBox{width:100%;background:var(--ink);border:1px solid var(--brass);border-radius:6px;
     color:var(--text);font-family:inherit;font-size:13px;line-height:1.4;padding:6px 8px;
@@ -224,7 +229,10 @@
     <div class="eyebrow">S. T. CHALK &middot; SALES DESK</div>
     <h1>Household Ledger<span class="ver" id="ledgerVersion"></span></h1>
   </div>
-  <div id="saveState">&nbsp;</div>
+  <div style="display:flex;align-items:baseline;gap:12px">
+    <div id="saveState">&nbsp;</div>
+    <button type="button" id="themeBtn" class="pchip" title="Change the ledger's colours">colours</button>
+  </div>
 </header>
 
 <main>
@@ -437,7 +445,7 @@
     <div style="display:grid;grid-template-columns:1fr 84px auto;gap:8px;margin-bottom:12px">
       <input id="spotName" placeholder="e.g. iPhone 16 128GB">
       <input id="spotPts" inputmode="decimal" placeholder="pts">
-      <button id="spotAdd" style="background:var(--brass);color:var(--ink);border:none;border-radius:8px;padding:0 16px;font-weight:700;font-family:'Archivo',sans-serif;cursor:pointer">Add</button>
+      <button id="spotAdd" style="background:var(--brass);color:var(--on-brass);border:none;border-radius:8px;padding:0 16px;font-weight:700;font-family:'Archivo',sans-serif;cursor:pointer">Add</button>
     </div>
     <div id="spotList"></div>
     <div id="spotEmpty" style="display:none;color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:13px;text-align:center;padding:8px 0">No spotlight items for this month.</div>
@@ -493,6 +501,21 @@
   </div>
 </div>
 
+<div id="themeScrim" role="dialog" aria-modal="true" aria-labelledby="themeTitle" style="position:fixed;inset:0;background:rgba(5,9,16,.72);z-index:200;display:none;align-items:center;justify-content:center;padding:20px">
+  <div style="background:var(--panel);border:1px solid var(--brass-dim);border-radius:14px;padding:20px;max-width:420px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.6)">
+    <h2 id="themeTitle" style="font-size:16px;font-weight:700;margin-bottom:2px">Colours</h2>
+    <div class="mono" style="font-size:11px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin-bottom:14px">saved with your backup</div>
+    <div class="mono" style="font-size:10px;color:var(--brass);letter-spacing:.14em;margin-bottom:8px">PRIMARY</div>
+    <div id="themePrimaries" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"></div>
+    <div class="mono" style="font-size:10px;color:var(--brass);letter-spacing:.14em;margin:16px 0 8px">BACKGROUND</div>
+    <div id="themeBgs" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+    <div id="themeNote" class="mono" style="font-size:11px;color:var(--muted);margin-top:14px;min-height:15px">Red and green keep their meaning in every scheme.</div>
+    <div style="display:flex;gap:8px;margin-top:14px">
+      <button type="button" id="themeReset" class="pchip" style="flex:1">Reset to default</button>
+      <button type="button" id="themeClose" class="pchip" style="flex:1">Close &middot; Esc</button>
+    </div>
+  </div>
+</div>
 <div id="shortcutScrim" role="dialog" aria-modal="true" aria-labelledby="shortcutTitle">
   <div id="shortcutPanel">
     <h2 id="shortcutTitle">Keyboard shortcuts</h2>
@@ -521,7 +544,7 @@
 (function(){
   // The one place the version lives. Bump it with every change; the header reads it,
   // and test/interaction.mjs fails if the screen and this line disagree.
-  var LEDGER_VERSION = '9.0';
+  var LEDGER_VERSION = '9.1';
   document.getElementById('ledgerVersion').textContent = 'v' + LEDGER_VERSION;
   var STORE_KEY = 'uplift-ledger-v3';
   var entries = [], targets = {}, editId = null;
@@ -668,7 +691,8 @@
       savedAt: Date.now(),
       entries: entries, targets: targets, spotlights: spots, easyLeads: easy,
       pctTargets: pctT, lastBackup: lastBackup, planned: planned,
-      noTarget: noTarget, backupDismiss: backupDismiss
+      noTarget: noTarget, backupDismiss: backupDismiss,
+      theme: theme
     };
   }
   // ---------- payload validation ----------
@@ -734,6 +758,8 @@
     planned = objOfArrays(d.planned);
     noTarget = isObj(d.noTarget) ? d.noTarget : {};
     backupDismiss = isObj(d.backupDismiss) ? d.backupDismiss : null;
+    // colours travel with a Backup; a file from before v9.1 has none and leaves them be
+    if(isObj(d.theme)){ theme = cleanTheme(d.theme); applyTheme(); }
   }
   // one line describing anything that had to be fixed on the way in
   function adoptReportText(){
@@ -846,7 +872,7 @@
       var span = document.createElement('span'); span.textContent = msg;
       var btn = document.createElement('button');
       btn.textContent = actionLabel;
-      btn.style.cssText = 'margin-left:12px;background:var(--brass);color:var(--ink);border:none;border-radius:6px;padding:3px 12px;font-weight:700;font-size:12px;font-family:\'Archivo\',sans-serif;cursor:pointer';
+      btn.style.cssText = 'margin-left:12px;background:var(--brass);color:var(--on-brass);border:none;border-radius:6px;padding:3px 12px;font-weight:700;font-size:12px;font-family:\'Archivo\',sans-serif;cursor:pointer';
       btn.addEventListener('click', function(){
         clearTimeout(toast._t);
         t.style.display='none';
@@ -903,7 +929,7 @@
         '<span style="font-size:18px;line-height:1">⚠️</span>'+
         '<span style="flex:1 1 200px;font-family:\'IBM Plex Mono\',monospace;font-size:12px;color:var(--text)">'+
           msg+' Download a backup now — this shift’s work is lost when the tab closes.</span>'+
-        '<button id="storageBackupBtn" style="background:var(--brass);color:var(--ink);border:none;border-radius:8px;padding:8px 14px;font-weight:700;font-size:13px;font-family:\'Archivo\',sans-serif;cursor:pointer">Back up now</button>'+
+        '<button id="storageBackupBtn" style="background:var(--brass);color:var(--on-brass);border:none;border-radius:8px;padding:8px 14px;font-weight:700;font-size:13px;font-family:\'Archivo\',sans-serif;cursor:pointer">Back up now</button>'+
       '</div>';
     el.style.display='block';
     document.getElementById('storageBackupBtn').addEventListener('click', backupJSON);
@@ -941,7 +967,7 @@
       '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--panel);border:1px solid '+bd+';border-radius:12px;padding:12px 14px">'+
         '<span style="font-size:18px;line-height:1">'+(urgent?'\u26A0\uFE0F':'\uD83D\uDCBE')+'</span>'+
         '<span style="flex:1 1 180px;font-family:\'IBM Plex Mono\',monospace;font-size:12px;color:var(--text)">'+msg+'</span>'+
-        '<button id="backupExport" style="background:var(--brass);color:var(--ink);border:none;border-radius:8px;padding:8px 14px;font-weight:700;font-size:13px;font-family:\'Archivo\',sans-serif;cursor:pointer">Back up now</button>'+
+        '<button id="backupExport" style="background:var(--brass);color:var(--on-brass);border:none;border-radius:8px;padding:8px 14px;font-weight:700;font-size:13px;font-family:\'Archivo\',sans-serif;cursor:pointer">Back up now</button>'+
         '<button id="backupLater" style="background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:12px;font-family:\'IBM Plex Mono\',monospace;cursor:pointer">Later</button>'+
       '</div>';
     document.getElementById('backupExport').addEventListener('click', backupJSON);
@@ -1043,7 +1069,7 @@
       keys.push(k); labels.push(shortMonth(k)); data.push(Math.round(total*100)/100);
     }
     data.forEach(function(v,idx){
-      colors.push(keys[idx]===month ? '#E4B45A' : (v<0 ? '#DE6E5C' : '#9C7C3E'));
+      colors.push(keys[idx]===month ? pal('--brass') : (v<0 ? pal('--down') : pal('--brass-dim')));
     });
     var t = targets[month];
     var sig = month + '|' + labels.join(',') + '|' + data.join(',') + '|' + colors.join(',') + '|' + (t||'');
@@ -1062,16 +1088,16 @@
         plugins:{
           legend:{display:false},
           tooltip:{
-            backgroundColor:'#1C2839',borderColor:'#2A3A52',borderWidth:1,
+            backgroundColor:pal('--panel-up'),borderColor:pal('--line'),borderWidth:1,
             titleFont:{family:'IBM Plex Mono'},bodyFont:{family:'IBM Plex Mono'},
             callbacks:{label:function(c){return gbp(c.parsed.y,true)+'/mo household';}}
           }
         },
         scales:{
-          x:{ticks:{color:'#8CA0BA',font:{family:'IBM Plex Mono',size:11}},grid:{display:false},border:{color:'#2A3A52'}},
-          y:{ticks:{color:'#8CA0BA',font:{family:'IBM Plex Mono',size:10},
+          x:{ticks:{color:pal('--muted'),font:{family:'IBM Plex Mono',size:11}},grid:{display:false},border:{color:pal('--line')}},
+          y:{ticks:{color:pal('--muted'),font:{family:'IBM Plex Mono',size:10},
               callback:function(v){return '£'+Number(v).toLocaleString('en-GB');}},
-             grid:{color:'rgba(42,58,82,.5)'},border:{display:false}}
+             grid:{color:pal('--line-50')},border:{display:false}}
         }
       }
     });
@@ -1279,7 +1305,7 @@
       var valPart;
       if(editingT===r.k){
         valPart = '<input id="tInput" inputmode="decimal" value="'+t+'" style="width:70px;padding:3px 8px;font-size:12px"> '+
-          '<button data-tset="'+r.k+'" style="background:var(--brass);color:var(--ink);border:none;border-radius:6px;padding:3px 10px;font-weight:600;font-size:12px;cursor:pointer">Set</button>';
+          '<button data-tset="'+r.k+'" style="background:var(--brass);color:var(--on-brass);border:none;border-radius:6px;padding:3px 10px;font-weight:600;font-size:12px;cursor:pointer">Set</button>';
       } else {
         valPart = '<button data-tk="'+r.k+'" style="background:none;border:none;color:var(--brass);font-family:\'IBM Plex Mono\',monospace;font-size:12px;text-decoration:underline;cursor:pointer">'+t+'%</button>';
       }
@@ -1615,6 +1641,91 @@
     renderTodayStrip();
     renderNotes();
     renderCallbackAlert();
+  }
+
+  // ---------- palette definitions ----------
+  // The one place outside :root where colours are written out: the choices offered.
+  // Navy and brass are the original look and must match :root exactly.
+  var THEME_DEFAULT = { primary: '#E4B45A', bg: 'navy' };
+  var DEFAULT_BRASS_DIM = '#9C7C3E';
+  var BG_PRESETS = {
+    navy:     { name:'Navy',     ink:'#0D1420', panel:'#16202F', up:'#1C2839', line:'#2A3A52' },
+    charcoal: { name:'Charcoal', ink:'#121314', panel:'#1C1D20', up:'#24262A', line:'#383B41' },
+    forest:   { name:'Forest',   ink:'#0B1613', panel:'#13221D', up:'#1A2C26', line:'#2A4239' },
+    plum:     { name:'Plum',     ink:'#150F1C', panel:'#20172A', up:'#291E35', line:'#3D2E4E' }
+  };
+  var PRIMARY_SWATCHES = ['#E4B45A','#4FC1B6','#F28CC6','#B9A3F0','#6FB7F2','#B5D86A'];
+  var ON_DARK = '#0D1420', ON_LIGHT = '#F4F6FA';
+  // ---------- end palette definitions ----------
+  var theme = { primary: THEME_DEFAULT.primary, bg: THEME_DEFAULT.bg };
+  function hexRGB(h){ h = String(h).replace('#',''); return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16)]; }
+  function rgbHex(c){ return '#'+c.map(function(v){ return ('0'+Math.max(0,Math.min(255,Math.round(v))).toString(16)).slice(-2); }).join('').toUpperCase(); }
+  function lum(h){ return hexRGB(h).map(function(v){ v/=255; return v<=0.03928 ? v/12.92 : Math.pow((v+0.055)/1.055,2.4); })
+                     .reduce(function(a,v,i){ return a + v*[0.2126,0.7152,0.0722][i]; },0); }
+  function contrast(a,b){ var x=lum(a), y=lum(b); return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05); }
+  function rgba(h,a){ var c=hexRGB(h); return 'rgba('+c[0]+','+c[1]+','+c[2]+','+a+')'; }
+  function isHex(h){ return typeof h==='string' && /^#[0-9A-Fa-f]{6}$/.test(h); }
+  // A primary must read as text on the panels (3:1 is the floor for large text), and
+  // must not pass for the red that means down or the green that means good: a coral
+  // made the month's total look like a loss. Hue is only compared for colours that
+  // have some (saturation over 0.25); a grey's hue means nothing.
+  var MEANING_HUE_GAP = 25;
+  function hueSat(h){
+    var c = hexRGB(h).map(function(v){ return v/255; }), mx = Math.max.apply(null,c), mn = Math.min.apply(null,c),
+        l = (mx+mn)/2, d = mx-mn, hu = 0, sat = 0;
+    if(d){
+      sat = l>0.5 ? d/(2-mx-mn) : d/(mx+mn);
+      hu = mx===c[0] ? ((c[1]-c[2])/d + (c[1]<c[2]?6:0)) : mx===c[1] ? ((c[2]-c[0])/d + 2) : ((c[0]-c[1])/d + 4);
+      hu *= 60;
+    }
+    return [hu, sat];
+  }
+  function hueGap(a,b){ var x = Math.abs(a-b)%360; return Math.min(x, 360-x); }
+  // why a primary cannot be used on this background, or '' if it can
+  function primaryProblem(primary, bgKey){
+    if(contrast(primary, BG_PRESETS[bgKey].panel) < 3) return 'Too dark to read on '+BG_PRESETS[bgKey].name+' \u2014 pick a lighter colour.';
+    var hs = hueSat(primary);
+    if(hs[1] > 0.25){
+      if(hueGap(hs[0], hueSat(pal('--down'))[0]) < MEANING_HUE_GAP) return 'Too close to the red that means down \u2014 pick another.';
+      if(hueGap(hs[0], hueSat(pal('--good'))[0]) < MEANING_HUE_GAP) return 'Too close to the green that means good \u2014 pick another.';
+    }
+    return '';
+  }
+  function primaryReadable(primary, bgKey){ return !primaryProblem(primary, bgKey); }
+  function cleanTheme(t){
+    var out = { primary: THEME_DEFAULT.primary, bg: THEME_DEFAULT.bg };
+    if(isObj(t)){
+      if(BG_PRESETS[t.bg]) out.bg = t.bg;
+      if(isHex(t.primary) && primaryReadable(t.primary, out.bg)) out.primary = t.primary.toUpperCase();
+    }
+    return out;
+  }
+  // read a colour as the page has it now (the chart draws on a canvas, which needs values)
+  function pal(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  var ICON_TEMPLATE = null;
+  function applyTheme(){
+    var r = document.documentElement.style;
+    var names = ['--brass','--brass-dim','--on-brass','--brass-08','--brass-15','--brass-20','--brass-25',
+                 '--ink','--panel','--panel-up','--line','--line-50'];
+    var isDefault = theme.primary===THEME_DEFAULT.primary && theme.bg===THEME_DEFAULT.bg;
+    // the default look is :root itself, untouched, so it stays exactly what it was
+    names.forEach(function(n){ r.removeProperty(n); });
+    var icon = document.getElementById('tabIcon');
+    if(icon && ICON_TEMPLATE===null) ICON_TEMPLATE = icon.getAttribute('href');
+    if(!isDefault){
+      var p = theme.primary, b = BG_PRESETS[theme.bg];
+      var dim = p===THEME_DEFAULT.primary ? DEFAULT_BRASS_DIM : rgbHex(hexRGB(p).map(function(v){ return v*0.68; }));
+      r.setProperty('--brass', p); r.setProperty('--brass-dim', dim);
+      r.setProperty('--on-brass', contrast(p, ON_DARK) >= contrast(p, ON_LIGHT) ? ON_DARK : ON_LIGHT);
+      [['--brass-08',.08],['--brass-15',.15],['--brass-20',.2],['--brass-25',.25]].forEach(function(x){ r.setProperty(x[0], rgba(p, x[1])); });
+      r.setProperty('--ink', b.ink); r.setProperty('--panel', b.panel); r.setProperty('--panel-up', b.up);
+      r.setProperty('--line', b.line); r.setProperty('--line-50', rgba(b.line, .5));
+    }
+    if(icon && ICON_TEMPLATE){
+      var e = function(h){ return '%23'+h.slice(1); };
+      icon.setAttribute('href', ICON_TEMPLATE.replace('%23E4B45A', e(theme.primary)).replace('%230D1420', e(BG_PRESETS[theme.bg].ink))
+                                             .replace('%239C7C3E', e(isDefault ? DEFAULT_BRASS_DIM : pal('--brass-dim'))));
+    }
   }
 
   // ---------- break allowance ----------
@@ -2502,6 +2613,51 @@
   document.getElementById('togIns').addEventListener('click', function(){ setIns(!ins); setQty(qty); });
   document.getElementById('togInt').addEventListener('click', function(){ setIntl(!intl); });
   document.getElementById('togCb').addEventListener('click', function(){ setCb(!cbOn); });
+  // ---------- colours panel ----------
+  (function(){
+    var scrim = document.getElementById('themeScrim'), note = document.getElementById('themeNote');
+    var NOTE = 'Red and green keep their meaning in every scheme.';
+    function sw(h, on){
+      return '<button type="button" data-primary="'+h+'" aria-label="Primary '+h+'" title="'+h+'" style="width:30px;height:30px;border-radius:8px;cursor:pointer;'+
+        'background:'+h+';border:2px solid '+(on?'var(--text)':'transparent')+';outline:1px solid var(--line)"></button>';
+    }
+    function paint(){
+      var custom = PRIMARY_SWATCHES.indexOf(theme.primary) < 0;
+      document.getElementById('themePrimaries').innerHTML =
+        PRIMARY_SWATCHES.map(function(h){ return sw(h, theme.primary===h); }).join('') +
+        '<label class="mono" style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);cursor:pointer">'+
+          '<input type="color" id="themeCustom" value="'+theme.primary.toLowerCase()+'" style="width:34px;height:30px;padding:0;border:2px solid '+(custom?'var(--text)':'var(--line)')+';border-radius:8px;background:none;cursor:pointer">custom</label>';
+      document.getElementById('themeBgs').innerHTML = Object.keys(BG_PRESETS).map(function(k){
+        var b = BG_PRESETS[k];
+        return '<button type="button" class="pchip'+(theme.bg===k?' active':'')+'" data-bg="'+k+'">'+
+          '<span style="display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:'+b.panel+';border:1px solid '+b.line+'"></span>'+b.name+'</button>';
+      }).join('');
+      var c = document.getElementById('themeCustom');
+      c.addEventListener('input', function(){ choose(c.value.toUpperCase(), theme.bg, false); });
+      c.addEventListener('change', function(){ choose(c.value.toUpperCase(), theme.bg, true); });
+    }
+    // live while a custom colour is being dragged; saved, and the panel redrawn, once it settles
+    function choose(primary, bg, commit){
+      var why = primaryProblem(primary, bg);
+      if(why){ note.style.color = 'var(--down)'; note.textContent = why; return; }
+      note.style.color = 'var(--muted)'; note.textContent = NOTE;
+      theme = { primary: primary, bg: bg };
+      applyTheme();
+      if(commit){ saveData(); paint(); renderChart(); }
+    }
+    function open(){ paint(); note.style.color='var(--muted)'; note.textContent = NOTE; scrim.style.display = 'flex'; document.getElementById('themeClose').focus(); }
+    function close(){ scrim.style.display = 'none'; document.getElementById('themeBtn').focus(); }
+    document.getElementById('themeBtn').addEventListener('click', open);
+    document.getElementById('themeClose').addEventListener('click', close);
+    scrim.addEventListener('click', function(ev){
+      if(ev.target===scrim){ close(); return; }
+      var p = ev.target.closest('[data-primary]'); if(p){ choose(p.getAttribute('data-primary'), theme.bg, true); return; }
+      var b = ev.target.closest('[data-bg]'); if(b){ choose(theme.primary, b.getAttribute('data-bg'), true); return; }
+    });
+    document.getElementById('themeReset').addEventListener('click', function(){ choose(THEME_DEFAULT.primary, THEME_DEFAULT.bg, true); });
+    scrim.addEventListener('keydown', function(ev){ if(ev.key==='Escape'){ ev.preventDefault(); ev.stopPropagation(); close(); } });
+    applyTheme();
+  })();
   (function(){
     document.getElementById('breakToggle').addEventListener('click', breakToggle);
     // Every day is a 1:30 or a 1:15 day (Sam). The choice is today's allowance and is
@@ -2874,7 +3030,7 @@
     var current = targets[month] || '';
     wrap.innerHTML = '<input id="targetInput" inputmode="decimal" placeholder="£/mo" value="'+current+'" '+
       'style="width:90px;padding:4px 8px;font-size:12px"> '+
-      '<button id="targetSave" style="background:var(--brass);color:var(--ink);border:none;border-radius:6px;padding:4px 10px;font-weight:600;font-size:12px;cursor:pointer">Set</button>';
+      '<button id="targetSave" style="background:var(--brass);color:var(--on-brass);border:none;border-radius:6px;padding:4px 10px;font-weight:600;font-size:12px;cursor:pointer">Set</button>';
     var inp = document.getElementById('targetInput');
     inp.focus();
     function commit(){

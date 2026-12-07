@@ -327,6 +327,7 @@ async function roundTrip(browser) {
         easyLeads:    { [DS]: 4 },
         pctTargets:   { [DS.slice(0,7)]: { uplift:140, sg:55 } },
         planned:      { [DS.slice(0,7)]: [28,29] },
+        theme:        { primary:'#4FC1B6', bg:'plum' },
         lastBackup: 222 });
     `));
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -348,7 +349,11 @@ async function roundTrip(browser) {
 
     const after = await page.evaluate(k => localStorage.getItem(k), KEY);
     const A = JSON.parse(before), B = JSON.parse(after);
-    for (const k of ['entries','targets','spotlights','easyLeads','pctTargets','planned','noTarget']) {
+    // colours travel with the Backup (v9.1), and are on screen after the restore, not only stored
+    const shown = await page.evaluate(() => [getComputedStyle(document.documentElement).getPropertyValue('--brass').trim(),
+                                             getComputedStyle(document.body).backgroundColor]);
+    if (JSON.stringify(shown) !== JSON.stringify(['#4FC1B6', 'rgb(21, 15, 28)'])) fails.push(`colours after restore: ${JSON.stringify(shown)}`);
+    for (const k of ['entries','targets','spotlights','easyLeads','pctTargets','planned','noTarget','theme']) {
       if (JSON.stringify(A[k]) !== JSON.stringify(B[k])) {
         fails.push(`${k} did not survive: ${JSON.stringify(A[k])} -> ${JSON.stringify(B[k])}`);
       }
@@ -804,20 +809,83 @@ await breakCheck('break: a 1:15 day is followed by a 1:15 morning',
 // recolour the whole page. Outside :root, only the chart may write a colour out by hand
 // (it draws on a canvas, which cannot read a CSS variable). This fails if one creeps back.
 {
-  const name = 'no colour is written out by hand outside the palette and the chart';
+  const name = 'no colour is written out by hand outside :root and the palette choices';
   const lines = (await import('fs')).readFileSync(fileURLToPath(LEDGER), 'utf8').split('\n');
   const rs = lines.findIndex(l => l.trim() === ':root{'), re = lines.findIndex((l, i) => i > rs && l.trim() === '}');
-  const cs = lines.findIndex(l => l.includes('function renderChart(){')), ce = lines.findIndex((l, i) => i > cs && l === '  }');
+  const cs = lines.findIndex(l => l.includes('// ---------- palette definitions ----------')),
+        ce = lines.findIndex(l => l.includes('// ---------- end palette definitions ----------'));
   const stray = [];
   lines.forEach((l, i) => { if ((i >= rs && i <= re) || (i >= cs && i <= ce)) return;
     const m = l.match(/#[0-9A-Fa-f]{6}\b/g); if (m) stray.push(`line ${i + 1}: ${m.join(' ')}`); });
   const fails = [];
-  if (rs < 0 || cs < 0 || re < 0 || ce < 0) fails.push('could not find :root or renderChart: the check is blind');
+  if (rs < 0 || cs < 0 || re < 0 || ce < 0) fails.push('could not find :root or the palette block: the check is blind');
   if (stray.length) fails.push(...stray.slice(0, 5), stray.length > 5 ? `…and ${stray.length - 5} more` : '');
   const f = fails.filter(Boolean);
   if (f.length) { failed++; console.log(`FAIL  ${name}`); f.forEach(x => console.log(`        · ${x}`)); }
-  else { passed++; console.log(` ok   ${name}  [${lines.length} lines; :root ${rs + 1}-${re + 1}, chart ${cs + 1}-${ce + 1}]`); }
+  else { passed++; console.log(` ok   ${name}  [${lines.length} lines; :root ${rs + 1}-${re + 1}, palette ${cs + 1}-${ce + 1}]`); }
 }
+
+// 35 (v9.1): colours. The default leaves :root untouched; a choice recolours the page,
+// the tab icon follows, it survives a reload, and a primary too dark to read is refused.
+const cssVar = (page, n) => page.evaluate(n => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), n);
+await feature(browser, 'colours: default untouched; a primary and background recolour the page and stay', seed(`put({})`), async page => {
+  const f = [];
+  if (await page.evaluate(() => document.documentElement.getAttribute('style'))) f.push('default sets inline colours on the page');
+  await page.click('#themeBtn');
+  await page.click('#themePrimaries [data-primary="#4FC1B6"]');
+  await page.click('#themeBgs [data-bg="forest"]');
+  const btn = await page.$eval('#submitBtn', b => getComputedStyle(b).backgroundColor);
+  if (btn !== 'rgb(79, 193, 182)') f.push(`Log call button is ${btn}`);
+  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  if (bg !== 'rgb(11, 22, 19)') f.push(`background is ${bg}`);
+  if (!(await page.getAttribute('#tabIcon', 'href')).includes('%234FC1B6')) f.push('tab icon did not follow the primary');
+  // red and green keep their meaning
+  if (await cssVar(page, '--down') !== '#DE6E5C' || await cssVar(page, '--good') !== '#6FC28B') f.push('red or green moved');
+  await page.keyboard.press('Escape');
+  await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(200);
+  if (await cssVar(page, '--brass') !== '#4FC1B6' || await cssVar(page, '--ink') !== '#0B1613') f.push('choice lost on reload');
+  await page.click('#themeBtn'); await page.click('#themeReset');
+  if (await page.evaluate(() => document.documentElement.getAttribute('style'))) f.push('reset left inline colours');
+  if (!(await page.getAttribute('#tabIcon', 'href')).includes('%23E4B45A')) f.push('reset did not restore the icon');
+  return f;
+});
+await feature(browser, 'colours: a primary too dark, or passing for the red or green, is refused and says why', seed(`put({})`), async page => {
+  const f = [];
+  await page.click('#themeBtn');
+  await page.$eval('#themeCustom', i => { i.value = '#303030'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); });
+  if (await cssVar(page, '--brass') !== '#E4B45A') f.push(`a dark primary was applied: ${await cssVar(page, '--brass')}`);
+  if (!/Too dark/.test(await page.textContent('#themeNote'))) f.push('no message');
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('uplift-ledger-v3') || '{}').theme);
+  if (stored && stored.primary !== '#E4B45A') f.push(`stored ${JSON.stringify(stored)}`);
+  // nor one that passes for the red that means down (a coral did, on the month's total)
+  await page.$eval('#themeCustom', i => { i.value = '#f08a6c'; i.dispatchEvent(new Event('change', { bubbles: true })); });
+  if (await cssVar(page, '--brass') !== '#E4B45A') f.push('a coral, beside the red, was applied');
+  if (!/red that means down/.test(await page.textContent('#themeNote'))) f.push('no message for the coral');
+  await page.$eval('#themeCustom', i => { i.value = '#6fd08b'; i.dispatchEvent(new Event('change', { bubbles: true })); });
+  if (await cssVar(page, '--brass') !== '#E4B45A') f.push('a green, beside the good green, was applied');
+  // every swatch offered must itself be allowed
+  for (const h of await page.$$eval('#themePrimaries [data-primary]', b => b.map(x => x.dataset.primary))) {
+    await page.click(`#themePrimaries [data-primary="${h}"]`);
+    if (await cssVar(page, '--brass') !== h) f.push(`swatch ${h} is offered but refused`);
+  }
+  await page.click('#themeReset');
+  // a light custom colour is fine, and dark text goes on it
+  await page.$eval('#themeCustom', i => { i.value = '#ffd1e8'; i.dispatchEvent(new Event('change', { bubbles: true })); });
+  if (await cssVar(page, '--brass') !== '#FFD1E8') f.push('a light custom colour was refused');
+  if (await cssVar(page, '--on-brass') !== '#0D1420') f.push('text on a light primary is not dark');
+  return f;
+});
+await feature(browser, 'colours: a backup from before v9.1 leaves the chosen colours alone',
+  seed(`put({ theme: { primary:'#B9A3F0', bg:'charcoal' } })`), async page => {
+    const f = [];
+    // adopt an old-style payload (no theme) through the same path Restore uses
+    const file = '/tmp/ledger-old-backup.json';
+    (await import('fs')).writeFileSync(file, JSON.stringify({ schemaVersion: 1, savedAt: 1, entries: [], targets: {} }));
+    page.on('dialog', d => d.accept());
+    await page.setInputFiles('#restoreFile', file); await page.waitForTimeout(600);
+    if (await cssVar(page, '--brass') !== '#B9A3F0') f.push(`old backup changed the primary to ${await cssVar(page, '--brass')}`);
+    return f;
+  });
 
 console.log('\n— the version on screen —');
 {

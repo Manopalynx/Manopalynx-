@@ -53,8 +53,8 @@ Two exports, and they are not interchangeable:
 
 - **Backup** writes JSON and restores completely. It is the save payload itself, so a
   round trip loses nothing — calls, callback times, attempt counts, note-done flags,
-  targets, percentage targets, spotlight items, easy leads and planned shifts all
-  survive. Verified by `test/interaction.mjs`.
+  targets, percentage targets, spotlight items, easy leads, planned shifts and the colours
+  chosen (v9.1) all survive. A backup from before v9.1 leaves the colours as they are. Verified by `test/interaction.mjs`.
 - **Export** writes CSV for reading and for pasting into a tracker. It drops everything
   except the calls themselves.
 
