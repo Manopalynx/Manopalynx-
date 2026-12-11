@@ -87,11 +87,14 @@ async function enter(type, mode, o = {}) {
     await ev(() => { const P = window.__pond; P.start(5); P.pause(true); const S = P.S, h = S.hosts[0];
       S.p.x = h.x; S.p.y = h.y; S.p.invuln = 0; });
     await step(1); await ev(() => window.__pond.choose('puppet'));
-    for (let i = 0; i < 6; i++) { await secs(1); await page.waitForTimeout(120 + 90 * (i % 2)); }
-    return ev(() => JSON.stringify(window.__pond.S.hosts.map(h => [h.type, h.x.toFixed(3), h.y.toFixed(3)])));
+    for (let i = 0; i < 14; i++) { await secs(1); await page.waitForTimeout(60 + 90 * (i % 2)); }
+    return ev(() => JSON.stringify({ refills: window.__pond.S.nextId - 14,
+      hosts: window.__pond.S.hosts.map(h => [h.type, h.x.toFixed(3), h.y.toFixed(3)]) }));
   }
-  const a = await run(), b = await run();
-  check(a === b, 'the same seed gives the same pond, whatever the frame rate', a === b ? `${JSON.parse(a).length} hosts identical after 6 s` : 'host positions differ between two runs');
+  // Three runs: the first in a fresh page once differed where later ones agreed.
+  const r = [await run(), await run(), await run()], refills = JSON.parse(r[0]).refills;
+  check(r[0] === r[1] && r[1] === r[2] && refills > 0, 'the same seed gives the same pond, whatever the frame rate',
+    `three runs of 14 s ${r[0] === r[1] && r[1] === r[2] ? 'identical' : 'DIFFER'}; the pond refilled ${refills} times in each, so the refill's draws were covered`);
 }
 
 // ---------------------------------------------------------------- the thumb, with real touches
