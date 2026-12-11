@@ -23,9 +23,11 @@ Everything is stored in the browser's `localStorage` on the machine you open it 
 >   from a claude.ai artifact and published at `/Manopalynx-/dusk/`.
 >   **[docs/dusk/README.md](docs/dusk/README.md)** carries its settled decisions, its
 >   queue and its test.
-> - `docs/parasite/`, *Parasite* (working title) — cells to space as a parasite. **Design
->   only, no code yet**, and decided with equal say rather than by Sam alone;
->   **[docs/parasite/README.md](docs/parasite/README.md)** carries the draft and its rules.
+> - `docs/parasite/`, *Parasite* (working title) — cells to space as a parasite, decided
+>   with equal say rather than by Sam alone. **A design draft and one throwaway prototype**,
+>   the pond, at `/Manopalynx-/parasite/`, deliberately left out of the shared offline cache;
+>   `test/parasite.mjs` checks it. **[docs/parasite/README.md](docs/parasite/README.md)**
+>   carries the draft, its rules and the prototype's question.
 >
 > `workingwithsam.md` is the operating document — how Sam works, the standing
 > instructions, the defect catalogue — and it maps all of them. `HISTORY.md` carries the

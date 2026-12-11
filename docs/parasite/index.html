@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#04060a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Parasite — pond prototype</title>
+<!--
+  A THROWAWAY PROTOTYPE. It exists to answer one question, agreed by Sam and
+  Sarah on 11 December 2026 (docs/parasite/README.md, "The pond prototype"):
+
+    Is changing your relationship with a host fun, and does being Unbound make
+    losing a host feel like an opportunity rather than a punishment?
+
+  Nothing here is the game. No stages, no paths, no seeds beyond the pond's own
+  layout, no sound, no saving. It is deliberately NOT in docs/sw.js's precache:
+  a throwaway must not be able to cost the other apps their offline files.
+
+  The world is a fixed 400 x 760 box scaled to fit the screen, so the pond is
+  the same shape on Sam's phone as in test/parasite.mjs.
+-->
+<style>
+:root{
+  --void:#04060a;--panel:rgba(14,18,28,.92);--rule:#26304a;--dim:#7c86a0;
+  --body:#c4cbdc;--bright:#f3f5fb;--me:#ff4fd8;--warn:#ff7a6a;--sus:#e8f4ff;
+  --m:ui-monospace,'SF Mono',Menlo,monospace;
+  --s:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+  --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;background:var(--void);color:var(--body);font-family:var(--s);overflow:hidden;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+button{font-family:var(--m);font-size:15px;color:var(--bright);background:rgba(255,255,255,.04);
+  border:1px solid var(--rule);border-radius:10px;min-height:48px;cursor:pointer}
+button:active{background:rgba(255,255,255,.12)}
+.hidden{display:none!important}
+
+#hud{position:fixed;left:0;right:0;top:0;padding:calc(var(--st) + 8px) 12px 0;pointer-events:none;
+  font-family:var(--m);font-size:11px;letter-spacing:.06em}
+.bars{display:grid;grid-template-columns:auto 1fr;gap:5px 8px;align-items:center}
+.bars label{color:var(--dim);text-transform:uppercase}
+.track{height:7px;border-radius:4px;background:rgba(255,255,255,.07);overflow:hidden}
+.track i{display:block;height:100%;width:0;border-radius:4px}
+#bHunger{background:#7fe0a0}#bSus{background:var(--sus)}#bRes{background:var(--warn)}#bUnb{background:var(--me)}
+#where{margin-top:8px;color:var(--bright);font-size:12px;min-height:16px}
+#traits{margin-top:4px;color:var(--me);font-size:11px;min-height:14px}
+
+#leave{position:fixed;right:12px;bottom:calc(var(--sb) + 14px);padding:0 22px}
+#toast{position:fixed;left:50%;bottom:calc(var(--sb) + 76px);transform:translateX(-50%);max-width:88%;
+  background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:9px 14px;
+  font-size:13px;color:var(--bright);text-align:center;pointer-events:none;transition:opacity .3s}
+
+.sheet{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--rule);
+  border-radius:16px 16px 0 0;padding:16px 14px calc(var(--sb) + 14px);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.sheet h2{margin:0 0 2px;font-family:var(--m);font-size:16px;color:var(--bright)}
+.sheet .sub{font-size:12px;color:var(--dim);margin-bottom:10px;line-height:1.4}
+.choice{display:block;width:100%;text-align:left;padding:10px 14px;margin-top:8px}
+.choice b{display:block;font-size:15px}
+.choice span{display:block;font-family:var(--s);font-size:12px;color:var(--body);margin-top:3px;line-height:1.35}
+#cPartner b{color:#7fe0a0}#cPuppet b{color:var(--warn)}#cMeal b{color:var(--me)}
+#cSwim{width:100%;margin-top:8px;color:var(--dim)}
+
+.page{position:fixed;inset:0;overflow-y:auto;background:rgba(4,6,10,.94);
+  padding:calc(var(--st) + 26px) 20px calc(var(--sb) + 26px);-webkit-overflow-scrolling:touch}
+.page h1{font-family:var(--m);font-size:32px;margin:0;color:var(--bright);letter-spacing:-.01em}
+.page h1 em{display:block;font-style:normal;font-size:11px;letter-spacing:.3em;color:var(--me);margin-top:8px}
+.page p{font-size:14px;line-height:1.5}
+.page .note{font-size:12px;color:var(--dim)}
+.hosts{display:grid;gap:8px;margin:14px 0}
+.host{border:1px solid var(--rule);border-radius:10px;padding:8px 12px;font-size:12px;line-height:1.4}
+.host b{font-family:var(--m);font-size:13px}
+.big{width:100%;margin-top:10px;font-size:17px;border-color:var(--me)}
+#build{position:fixed;right:8px;bottom:calc(var(--sb) + 2px);font-family:var(--m);font-size:9px;color:#3a4358;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" class="hidden">
+  <div class="bars">
+    <label>Hunger</label><div class="track"><i id="bHunger"></i></div>
+    <label>Suspicion</label><div class="track"><i id="bSus"></i></div>
+    <label id="lRes">Resistance</label><div class="track" id="tRes"><i id="bRes"></i></div>
+    <label id="lUnb">Unbound</label><div class="track" id="tUnb"><i id="bUnb"></i></div>
+  </div>
+  <div id="where"></div>
+  <div id="traits"></div>
+</div>
+
+<button id="leave" class="hidden">Leave host</button>
+<div id="toast" style="opacity:0"></div>
+
+<div id="choose" class="sheet hidden">
+  <h2 id="chName"></h2>
+  <div class="sub" id="chSub"></div>
+  <button class="choice" id="cPartner"><b>Partner</b><span>It keeps its own mind. You nudge it; it feeds you a share, and it thrives and divides. Its young are your kin.</span></button>
+  <button class="choice" id="cPuppet"><b>Puppet</b><span>You steer it yourself and get all it eats. It fights you, and the pond notices.</span></button>
+  <button class="choice" id="cMeal"><b>Meal</b><span id="cMealTxt"></span></button>
+  <button id="cSwim">Swim on</button>
+</div>
+
+<div id="intro" class="page">
+  <h1>Parasite<em>POND PROTOTYPE</em></h1>
+  <p>You are a parasite in a pond. On your own you are <b>Unbound</b>: quick, fragile, and you
+  have seconds to find a body. Get inside one and you decide what you are to it.</p>
+  <p><b>Drag anywhere</b> to swim, or to steer. <b>Touch a host</b> to get in, then choose
+  <b style="color:#7fe0a0">Partner</b>, <b style="color:var(--warn)">Puppet</b> or
+  <b style="color:var(--me)">Meal</b>. <b>Leave host</b> gets you out.</p>
+  <p>Hunger always drains. Puppeting and eating raise the pond's <b>suspicion</b>, and
+  suspicion sends white <b>hunters</b> after anything acting wrong. Losing a host is not the
+  end. Being caught or starving while Unbound is.</p>
+  <div class="hosts" id="hostList"></div>
+  <p class="note">A throwaway, built to answer one question: is changing what you are to a host
+  fun? Numbers are first guesses, untuned.</p>
+  <button class="big" id="go">Into the pond</button>
+</div>
+
+<div id="over" class="page hidden">
+  <h1 id="ovTitle">Your line ends</h1>
+  <p id="ovWhy"></p>
+  <p id="ovStats"></p>
+  <p class="note" id="ovShare"></p>
+  <button class="big" id="again">New pond</button>
+  <button class="big" id="same" style="border-color:var(--rule)">Same pond again</button>
+</div>
+
+<div id="build"></div>
+
+<script>
+'use strict';
+const BUILD = 'parasite-p1';
+const W = 400, H = 760;
+
+// ------------------------------------------------------------------ tables
+// Each host: what it does for you while you wear it, and what eating it leaves
+// you with. These are the two kinds of trait in the design: host traits last
+// while you are inside, parasite traits are kept, at most CAP of them.
+const TYPES = {
+  darter:   { name:'Darter',   r:9,  speed:105, col:'#5fd4ff', prey:true,
+              worn:'Fast.', meal:'flagellum' },
+  grazer:   { name:'Grazer',   r:14, speed:30,  col:'#8fe07a', prey:false,
+              worn:'Armoured: a hunter needs three seconds to break it.', meal:'membrane' },
+  predator: { name:'Predator', r:16, speed:66,  col:'#ff6a5c', prey:false,
+              worn:'Eats darters, drifters and glowcells. Steer it into one.', meal:'enzymes' },
+  drifter:  { name:'Drifter',  r:10, speed:18,  col:'#b99cff', prey:true,
+              worn:'Rides the current. You hunger at half the rate inside it.', meal:'dormancy' },
+  glow:     { name:'Glowcell', r:9,  speed:52,  col:'#ffe37a', prey:true,
+              worn:'Hunters ignore it unless the pond is close to panic.', meal:'mimicry' },
+  toxic:    { name:'Toxic',    r:11, speed:42,  col:'#c4ff3d', prey:false,
+              worn:'A hunter that touches it dies. You hunger faster inside.', meal:'spines' }
+};
+const TRAITS = {
+  flagellum:{ name:'Flagellum', desc:'faster while Unbound' },
+  membrane: { name:'Membrane',  desc:'five seconds longer Unbound' },
+  enzymes:  { name:'Enzymes',   desc:'meals feed you half again' },
+  dormancy: { name:'Dormancy',  desc:'hunger drains a quarter slower' },
+  mimicry:  { name:'Mimicry',   desc:'suspicion rises a third slower' },
+  spines:   { name:'Spines',    desc:'survive one hunter while Unbound, once per host' }
+};
+const CAP = 3;                 // permanent traits carried at once
+const UNBOUND = 10;            // seconds you last without a host
+const HOSTS_KEPT = 13;         // the pond refills toward this
+const MOTES = 46;
+
+// The tuning, in one place, so Sam's notes can be answered by changing a line.
+const K = {
+  hungerDrain: 1.4,            // per second, everywhere
+  partnerShare: 0.5,           // per second, fed by a partner just for being there
+  moteFood: 6,                 // a mote eaten by your host: puppet gets all of it...
+  partnerCut: 0.6,             // ...a partner passes on this fraction
+  mealFood: 42,
+  mealSus: 18,
+  puppetSus: 2.2,              // per second
+  susDecay: 0.8,               // per second when you are not puppeting
+  resistRate: { darter:8, grazer:5, predator:9, drifter:6, glow:7, toxic:7 },
+  resistHunger: 0.02,          // extra hunger per second per point of resistance
+  nudge: 0.55,                 // how hard a thumb leans on a partner
+  divideAt: 6,                 // motes a partner eats before it divides
+  hunterSpeed: 62,
+  unboundSpeed: 128
+};
+
+// ------------------------------------------------------------------ rng
+function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a);
+  t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+let rnd = Math.random;
+const R = (a,b) => a + (b-a)*rnd();
+
+// ------------------------------------------------------------------ world
+let S = null;
+const joy = { x:0, y:0 };      // the thumb, unit-length at most
+
+function newWorld(seed){
+  rnd = mulberry32(seed);
+  S = { seed, t:0, hosts:[], motes:[], hunters:[], fx:[], nextId:1,
+        p:{ x:W/2, y:H/2, vx:0, vy:0, host:null, mode:null, unboundT:UNBOUND,
+            hunger:70, spines:true, invuln:0, trail:[] },
+        suspicion:0, resistance:0, traits:[], choice:null, over:null,
+        stats:{ partner:0, puppet:0, meal:0, born:0, hosts:0 },
+        spawnT:0, hunterT:0 };
+  const order = ['darter','darter','darter','grazer','grazer','predator','drifter','drifter','glow','glow','toxic','darter','grazer'];
+  for (const type of order){
+    let x, y; do { x = R(30,W-30); y = R(60,H-30); } while (Math.hypot(x-W/2,y-H/2) < 90);
+    spawnHost(type, x, y);
+  }
+  for (let i=0;i<MOTES;i++) S.motes.push({ x:R(10,W-10), y:R(10,H-10), ph:R(0,6.28) });
+}
+
+function spawnHost(type, x, y, opts={}){
+  const T = TYPES[type];
+  const h = { id:S.nextId++, type, x, y, vx:0, vy:0, wa:R(0,6.28), energy:0, cool:0,
+              kin:false, armour:3, scar:false, age:0, ...opts };
+  S.hosts.push(h);
+  return h;
+}
+
+function has(trait){ return S.traits.includes(trait); }
+function unboundMax(){ return UNBOUND + (has('membrane') ? 5 : 0); }
+function susMul(){ return has('mimicry') ? 2/3 : 1; }
+
+function current(x, y){
+  // A slow whirl round the middle of the pond: what a drifter rides.
+  const dx = x-W/2, dy = y-H/2, d = Math.max(Math.hypot(dx,dy), 1);
+  const s = 20 * Math.min(d/140, 1) * Math.max(0, 1 - d/520);
+  return { x: -dy/d*s, y: dx/d*s };
+}
+
+function feed(n){ S.p.hunger = Math.min(100, S.p.hunger + n); }
+function addSus(n){ S.suspicion = Math.min(100, S.suspicion + n*susMul()); }
+
+let toastT = 0;
+function toast(msg){ const el = document.getElementById('toast'); el.textContent = msg; el.style.opacity = 1; toastT = 2.6; }
+function puff(x, y, col, n=14){ for (let i=0;i<n;i++){ const a=R(0,6.28), s=R(20,90);
+  S.fx.push({ x, y, vx:Math.cos(a)*s, vy:Math.sin(a)*s, life:R(.4,.9), col }); } }
+
+function removeHost(h){ const i = S.hosts.indexOf(h); if (i >= 0) S.hosts.splice(i,1); }
+
+function eject(msg){
+  const p = S.p, h = p.host;
+  if (h){ p.x = h.x; p.y = h.y; }
+  p.host = null; p.mode = null; p.unboundT = unboundMax(); p.invuln = 1.2; S.resistance = 0;
+  if (msg) toast(msg);
+}
+
+function die(why){
+  if (S.over) return;
+  S.over = why; puff(S.p.x, S.p.y, '#ff4fd8', 30);
+  setTimeout(showOver, 700);
+}
+
+function share(){
+  const s = S.stats, n = s.partner + s.puppet + s.meal;
+  return n ? s.partner / n : null;
+}
+
+// ------------------------------------------------------------------ choices
+function openChoice(h){
+  S.choice = h;
+  const T = TYPES[h.type], tr = TRAITS[T.meal];
+  document.getElementById('chName').textContent = T.name + (h.kin ? ' — kin' : '');
+  document.getElementById('chSub').textContent = 'Inside it: ' + T.worn +
+    (h.kin ? ' This is one of your partners\' line.' : '') + (h.scar ? ' It has been puppeted before and remembers.' : '');
+  document.getElementById('cMealTxt').textContent = 'Food now, and you keep ' + tr.name + ': ' + tr.desc +
+    '. Nothing is left of it, the pond notices, and you are Unbound again.';
+  document.getElementById('choose').classList.remove('hidden');
+}
+
+function choose(kind){
+  const h = S.choice; if (!h) return;
+  S.choice = null; document.getElementById('choose').classList.add('hidden');
+  const p = S.p, T = TYPES[h.type];
+  if (kind === 'swim'){ p.invuln = 0.9; return; }
+  S.stats.hosts++;
+  if (kind === 'meal'){
+    S.stats.meal++;
+    feed(K.mealFood * (has('enzymes') ? 1.5 : 1));
+    addSus(K.mealSus);
+    gainTrait(T.meal);
+    puff(h.x, h.y, T.col, 26);
+    removeHost(h);
+    p.x = h.x; p.y = h.y; p.unboundT = unboundMax(); p.invuln = 0.8; p.spines = true;
+    return;
+  }
+  p.host = h; p.mode = kind; p.spines = true; p.invuln = 0;
+  if (kind === 'partner'){ S.stats.partner++; h.kin = true; S.resistance = 0; toast('Partnered with a ' + T.name + '.'); }
+  else { S.stats.puppet++; S.resistance = h.scar ? 40 : 0; h.scar = true; toast('Puppeting a ' + T.name + '. It will fight you.'); }
+}
+
+function gainTrait(t){
+  const tr = TRAITS[t];
+  if (has(t)){ toast('You already carry ' + tr.name + '. Food only.'); return; }
+  let lost = '';
+  if (S.traits.length >= CAP){ lost = ' ' + TRAITS[S.traits.shift()].name + ' fades: you carry three at most.'; }
+  S.traits.push(t);
+  toast('You keep ' + tr.name + ': ' + tr.desc + '.' + lost);
+}
+
+// ------------------------------------------------------------------ simulation
+function hostVisible(){
+  const p = S.p;
+  if (!p.host) return p.invuln <= 0;
+  if (p.host.type === 'glow') return S.suspicion > 90;
+  if (p.mode === 'puppet') return true;
+  return S.suspicion > 60;
+}
+
+function steerToward(o, tx, ty, speed){
+  const dx = tx-o.x, dy = ty-o.y, d = Math.hypot(dx,dy) || 1;
+  return { x: dx/d*speed, y: dy/d*speed };
+}
+
+function step(dt){
+  if (!S || S.over || S.choice) return;
+  S.t += dt;
+  const p = S.p;
+  if (toastT > 0 && (toastT -= dt) <= 0) document.getElementById('toast').style.opacity = 0;
+
+  // motes
+  for (const m of S.motes){
+    const c = current(m.x, m.y); m.ph += dt;
+    m.x += (c.x*0.8 + Math.sin(m.ph*1.3)*4) * dt; m.y += (c.y*0.8 + Math.cos(m.ph)*4) * dt;
+    if (m.x < 4 || m.x > W-4 || m.y < 4 || m.y > H-4){ m.x = R(10,W-10); m.y = R(10,H-10); }
+  }
+  if (!S.quiet) while (S.motes.length < MOTES) S.motes.push({ x:R(10,W-10), y:R(10,H-10), ph:R(0,6.28) });
+
+  // hosts
+  const prey = S.hosts.filter(h => TYPES[h.type].prey);
+  for (const h of [...S.hosts]){
+    if (!S.hosts.includes(h)) continue;
+    const T = TYPES[h.type]; h.age += dt; h.cool = Math.max(0, h.cool - dt);
+    const mine = p.host === h;
+    let want;
+    if (mine && p.mode === 'puppet'){
+      // Steered by the thumb, with a wobble that grows as it fights you.
+      const wob = S.resistance/100;
+      h.wa += R(-4,4)*dt*(1+wob*3);
+      want = { x: joy.x*T.speed + Math.cos(h.wa)*T.speed*wob*0.9,
+               y: joy.y*T.speed + Math.sin(h.wa)*T.speed*wob*0.9 };
+    } else {
+      want = null;
+      if (h.type === 'predator' && h.cool <= 0){
+        let best = null, bd = 170;
+        for (const q of prey){ if (!S.hosts.includes(q)) continue; const d = Math.hypot(q.x-h.x,q.y-h.y); if (d < bd){ bd = d; best = q; } }
+        if (best) want = steerToward(h, best.x, best.y, T.speed);
+      }
+      if (!want && T.prey){
+        for (const q of S.hosts){ if (q.type !== 'predator' || q.cool > 0) continue;
+          if (Math.hypot(q.x-h.x,q.y-h.y) < 75){ want = steerToward(h, q.x, q.y, -T.speed); break; } }
+      }
+      if (!want && h.type !== 'predator'){
+        let best = null, bd = 95;
+        for (const m of S.motes){ const d = Math.hypot(m.x-h.x,m.y-h.y); if (d < bd){ bd = d; best = m; } }
+        if (best) want = steerToward(h, best.x, best.y, T.speed*0.8);
+      }
+      if (!want){ h.wa += R(-1.6,1.6)*dt; want = { x:Math.cos(h.wa)*T.speed*0.5, y:Math.sin(h.wa)*T.speed*0.5 }; }
+      if (mine && p.mode === 'partner' && (joy.x || joy.y)){
+        // A partner keeps its own mind; the thumb only leans on it.
+        want = { x: want.x*(1-K.nudge) + joy.x*T.speed*K.nudge, y: want.y*(1-K.nudge) + joy.y*T.speed*K.nudge };
+      }
+    }
+    const c = current(h.x, h.y), ride = h.type === 'drifter' ? 2.6 : 0.3;
+    const k = Math.min(1, dt*4);
+    h.vx += (want.x + c.x*ride - h.vx)*k; h.vy += (want.y + c.y*ride - h.vy)*k;
+    h.x += h.vx*dt; h.y += h.vy*dt;
+    if (h.x < T.r){ h.x = T.r; h.vx = Math.abs(h.vx); h.wa = 0; }
+    if (h.x > W-T.r){ h.x = W-T.r; h.vx = -Math.abs(h.vx); h.wa = Math.PI; }
+    if (h.y < T.r){ h.y = T.r; h.vy = Math.abs(h.vy); h.wa = Math.PI/2; }
+    if (h.y > H-T.r){ h.y = H-T.r; h.vy = -Math.abs(h.vy); h.wa = -Math.PI/2; }
+
+    // eating
+    if (h.type !== 'predator'){
+      for (let i = S.motes.length-1; i >= 0; i--){
+        const m = S.motes[i];
+        if (Math.hypot(m.x-h.x, m.y-h.y) < T.r+3){
+          S.motes.splice(i,1); h.energy++;
+          if (mine) feed(K.moteFood * (p.mode === 'partner' ? K.partnerCut : 1));
+          if (h.kin && h.energy >= K.divideAt && S.hosts.length < 26){
+            h.energy = 0; S.stats.born++;
+            const a = R(0,6.28);
+            spawnHost(h.type, h.x+Math.cos(a)*T.r*2, h.y+Math.sin(a)*T.r*2, { kin:true, vx:Math.cos(a)*40, vy:Math.sin(a)*40 });
+            puff(h.x, h.y, '#ff4fd8', 8);
+          }
+        }
+      }
+    } else if (h.cool <= 0){
+      for (const q of S.hosts){
+        if (!TYPES[q.type].prey || q === h) continue;
+        if (Math.hypot(q.x-h.x, q.y-h.y) < T.r + TYPES[q.type].r*0.6){
+          puff(q.x, q.y, TYPES[q.type].col, 18);
+          if (p.host === q) eject('A predator ate your ' + TYPES[q.type].name + '. You are Unbound.');
+          removeHost(q); h.cool = 4; h.energy += 3;
+          if (mine){ feed(p.mode === 'puppet' ? 22 : 13); if (p.mode === 'puppet') addSus(6); }
+          break;
+        }
+      }
+    }
+  }
+
+  // the pond refills
+  if ((S.spawnT -= dt) <= 0 && S.hosts.length < HOSTS_KEPT){
+    S.spawnT = 2.5;
+    const counts = {}; for (const t in TYPES) counts[t] = 0; for (const h of S.hosts) counts[h.type]++;
+    const pool = Object.keys(TYPES).filter(t => !(t === 'predator' && counts.predator >= 2));
+    // One random key per type, drawn in a fixed order. A random comparator inside
+    // sort() takes a varying number of draws, and the same seed stops being the same pond.
+    const key = {}; for (const t of pool) key[t] = counts[t] + R(-1.2,1.2);
+    pool.sort((a,b) => key[a]-key[b]);
+    const side = Math.floor(R(0,4));
+    const x = side===0 ? 12 : side===1 ? W-12 : R(20,W-20), y = side===2 ? 12 : side===3 ? H-12 : R(20,H-20);
+    spawnHost(pool[0], x, y);
+  }
+
+  // the parasite
+  const drainMul = (has('dormancy') ? 0.75 : 1) *
+    (p.host ? (p.host.type === 'drifter' ? 0.5 : p.host.type === 'toxic' ? 1.6 : 1) : 1);
+  p.hunger -= K.hungerDrain * drainMul * dt;
+  p.invuln = Math.max(0, p.invuln - dt);
+  if (p.host){
+    p.x = p.host.x; p.y = p.host.y;
+    if (p.mode === 'partner'){ feed(K.partnerShare*dt); S.suspicion = Math.max(0, S.suspicion - K.susDecay*dt); }
+    else {
+      S.resistance += K.resistRate[p.host.type]*dt;
+      p.hunger -= S.resistance*K.resistHunger*dt;
+      addSus(K.puppetSus*dt);
+      if (S.resistance >= 100){ const n = TYPES[p.host.type].name; puff(p.x, p.y, '#ff7a6a', 12); eject('The ' + n + ' threw you off.'); }
+    }
+  } else {
+    S.suspicion = Math.max(0, S.suspicion - K.susDecay*dt);
+    const sp = K.unboundSpeed * (has('flagellum') ? 1.4 : 1), k = Math.min(1, dt*8);
+    p.vx += (joy.x*sp - p.vx)*k; p.vy += (joy.y*sp - p.vy)*k;
+    p.x = Math.max(3, Math.min(W-3, p.x + p.vx*dt)); p.y = Math.max(3, Math.min(H-3, p.y + p.vy*dt));
+    p.unboundT -= dt;
+    if (p.unboundT <= 0) return die('You found no host in time.');
+    if (p.invuln <= 0){
+      for (const h of S.hosts){
+        if (Math.hypot(h.x-p.x, h.y-p.y) < TYPES[h.type].r + 4){ openChoice(h); break; }
+      }
+    }
+  }
+  p.trail.push({ x:p.x, y:p.y }); if (p.trail.length > 14) p.trail.shift();
+  if (p.hunger <= 0) return die('You starved.');
+
+  // hunters: as many as the pond's suspicion calls for
+  const want = S.suspicion < 15 ? 0 : S.suspicion < 40 ? 1 : S.suspicion < 65 ? 2 : S.suspicion < 85 ? 3 : 5;
+  const active = S.hunters.filter(u => !u.leaving);
+  if (active.length < want && (S.hunterT -= dt) <= 0){
+    S.hunterT = 1.4;
+    const side = Math.floor(R(0,4));
+    S.hunters.push({ x: side===0 ? 0 : side===1 ? W : R(0,W), y: side===2 ? 0 : side===3 ? H : R(0,H), vx:0, vy:0, wa:R(0,6.28), leaving:false });
+  }
+  if (active.length > want) active[active.length-1].leaving = true;
+  const seen = hostVisible();
+  for (const u of [...S.hunters]){
+    let v;
+    if (u.leaving){
+      const ex = u.x < W/2 ? -30 : W+30;
+      v = steerToward(u, ex, u.y, K.hunterSpeed);
+      if (u.x < -20 || u.x > W+20){ S.hunters.splice(S.hunters.indexOf(u),1); continue; }
+    } else if (seen){
+      v = steerToward(u, p.x, p.y, K.hunterSpeed + S.suspicion*0.25);
+    } else { u.wa += R(-1.5,1.5)*dt; v = { x:Math.cos(u.wa)*30, y:Math.sin(u.wa)*30 }; }
+    const k = Math.min(1, dt*3);
+    u.vx += (v.x-u.vx)*k; u.vy += (v.y-u.vy)*k; u.x += u.vx*dt; u.y += u.vy*dt;
+    if (!u.leaving){ u.x = Math.max(6, Math.min(W-6, u.x)); u.y = Math.max(6, Math.min(H-6, u.y)); }
+    if (u.leaving || !seen) continue;
+    const reach = (p.host ? TYPES[p.host.type].r : 3) + 9;
+    if (Math.hypot(u.x-p.x, u.y-p.y) > reach) continue;
+    if (p.host){
+      const h = p.host;
+      if (h.type === 'toxic'){ puff(u.x, u.y, '#e8f4ff', 16); S.hunters.splice(S.hunters.indexOf(u),1); addSus(4); toast('A hunter touched the Toxic and died.'); continue; }
+      if (h.type === 'grazer' && (h.armour -= dt) > 0) continue;
+      puff(h.x, h.y, TYPES[h.type].col, 24); removeHost(h);
+      eject('A hunter broke your ' + TYPES[h.type].name + '. You are Unbound.');
+    } else if (p.invuln <= 0){
+      if (has('spines') && p.spines){ p.spines = false; puff(u.x, u.y, '#e8f4ff', 16); S.hunters.splice(S.hunters.indexOf(u),1); p.invuln = 0.6; toast('Your spines killed a hunter. Once per host.'); }
+      else return die('A hunter caught you Unbound.');
+    }
+  }
+
+  for (let i = S.fx.length-1; i >= 0; i--){ const f = S.fx[i]; f.life -= dt; f.x += f.vx*dt; f.y += f.vy*dt; f.vx *= .96; f.vy *= .96; if (f.life <= 0) S.fx.splice(i,1); }
+}
+
+// ------------------------------------------------------------------ drawing
+const cv = document.getElementById('c'), cx = cv.getContext('2d');
+let scale = 1, ox = 0, oy = 0, dpr = 1;
+function resize(){
+  dpr = Math.min(window.devicePixelRatio || 1, 3);
+  cv.width = innerWidth*dpr; cv.height = innerHeight*dpr;
+  scale = Math.min(innerWidth/W, innerHeight/H); ox = (innerWidth - W*scale)/2; oy = (innerHeight - H*scale)/2;
+}
+addEventListener('resize', () => { for (const k in glowCache) delete glowCache[k]; resize(); }); resize();
+
+const glowCache = {};
+function glow(col, r){
+  const key = col + r;
+  if (!glowCache[key]){
+    const c = document.createElement('canvas'), s = Math.ceil(r*2*dpr*scale) || 2; c.width = c.height = s;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2);
+    gr.addColorStop(0, col + 'aa'); gr.addColorStop(.35, col + '44'); gr.addColorStop(1, col + '00');
+    g.fillStyle = gr; g.fillRect(0,0,s,s); glowCache[key] = c;
+  }
+  return glowCache[key];
+}
+
+function draw(){
+  cx.setTransform(1,0,0,1,0,0);
+  cx.fillStyle = '#04060a'; cx.fillRect(0,0,cv.width,cv.height);
+  if (!S) return;
+  cx.setTransform(dpr*scale,0,0,dpr*scale,dpr*ox,dpr*oy);
+  const bg = cx.createRadialGradient(W/2,H/2,40,W/2,H/2,H*.7);
+  bg.addColorStop(0,'#0b1420'); bg.addColorStop(1,'#05080d');
+  cx.fillStyle = bg; cx.fillRect(0,0,W,H);
+  cx.strokeStyle = 'rgba(120,160,200,.05)'; cx.lineWidth = 1;
+  for (let r = 70; r < 420; r += 70){ cx.beginPath(); cx.arc(W/2,H/2,r,S.t*.04*(r%140?1:-1),S.t*.04+4.2); cx.stroke(); }
+
+  cx.globalCompositeOperation = 'lighter';
+  for (const m of S.motes){ cx.fillStyle = 'rgba(150,230,190,.55)'; cx.fillRect(m.x-1,m.y-1,2,2); }
+
+  const p = S.p;
+  for (const h of S.hosts){
+    const T = TYPES[h.type], mine = p.host === h, pup = mine && p.mode === 'puppet';
+    let x = h.x, y = h.y;
+    // Drawing must never draw from the pond's seeded stream, or the same seed
+    // plays differently at a different frame rate.
+    if (pup){ x += (Math.random()*2-1)*S.resistance/40; y += (Math.random()*2-1)*S.resistance/40; }
+    const pulse = h.type === 'glow' ? 1 + Math.sin(S.t*3 + h.id)*.25 : 1;
+    const gs = T.r*3.2*pulse, gimg = glow(T.col, T.r*3.2);
+    cx.drawImage(gimg, x-gs/2, y-gs/2, gs, gs);
+    cx.save(); cx.translate(x,y); cx.rotate(Math.atan2(h.vy,h.vx));
+    cx.fillStyle = T.col + (pup ? '88' : 'cc'); cx.strokeStyle = T.col;
+    cx.beginPath();
+    if (h.type === 'darter') cx.ellipse(0,0,T.r*1.4,T.r*.6,0,0,6.29);
+    else if (h.type === 'predator'){ for (let i=0;i<14;i++){ const a=i/14*6.28, rr = i%2 ? T.r*.75 : T.r*1.15; cx.lineTo(Math.cos(a)*rr, Math.sin(a)*rr); } cx.closePath(); }
+    else if (h.type === 'drifter'){ cx.arc(0,0,T.r,0,6.29); }
+    else cx.arc(0,0,T.r,0,6.29);
+    cx.fill();
+    if (h.type === 'grazer'){ cx.lineWidth = 2.5; cx.beginPath(); cx.arc(0,0,T.r+2,0,6.29); cx.stroke(); }
+    if (h.type === 'toxic'){ for (let i=0;i<8;i++){ const a=i/8*6.28+S.t; cx.fillRect(Math.cos(a)*(T.r+4)-1, Math.sin(a)*(T.r+4)-1, 2.5, 2.5); } }
+    if (h.type === 'drifter'){ cx.lineWidth = 1; for (let i=-1;i<=1;i++){ cx.beginPath(); cx.moveTo(-T.r*.6, i*4); cx.lineTo(-T.r*2.4, i*4 + Math.sin(S.t*4+i)*3); cx.stroke(); } }
+    cx.restore();
+    if (h.kin){ cx.strokeStyle = 'rgba(255,79,216,.75)'; cx.lineWidth = 1.5; cx.beginPath(); cx.arc(h.x,h.y,T.r+5,0,6.29); cx.stroke(); }
+    if (mine){
+      cx.fillStyle = '#ff4fd8'; cx.beginPath(); cx.arc(h.x,h.y,3.2,0,6.29); cx.fill();
+      if (pup){ cx.strokeStyle = 'rgba(255,79,216,.7)'; cx.lineWidth = 1;
+        for (let i=0;i<5;i++){ const a = i/5*6.28 + S.t*.5; cx.beginPath(); cx.moveTo(h.x,h.y); cx.lineTo(h.x+Math.cos(a)*T.r, h.y+Math.sin(a)*T.r); cx.stroke(); } }
+    }
+  }
+
+  for (const u of S.hunters){
+    cx.drawImage(glow('#e8f4ff', 22), u.x-22, u.y-22, 44, 44);
+    cx.fillStyle = u.leaving ? 'rgba(232,244,255,.35)' : 'rgba(232,244,255,.9)';
+    cx.beginPath(); cx.arc(u.x,u.y,7,0,6.29); cx.fill();
+    cx.fillStyle = '#7d8aa8'; cx.beginPath(); cx.arc(u.x+1,u.y-1,2.6,0,6.29); cx.fill();
+  }
+
+  if (!p.host && !S.over){
+    for (let i=0;i<p.trail.length;i++){ const q = p.trail[i]; cx.fillStyle = 'rgba(255,79,216,' + (i/p.trail.length*.5) + ')'; cx.fillRect(q.x-1.5,q.y-1.5,3,3); }
+    const flick = p.invuln > 0 && Math.floor(S.t*12)%2;
+    cx.drawImage(glow('#ff4fd8', 18), p.x-18, p.y-18, 36, 36);
+    if (!flick){ cx.fillStyle = '#ffd4f6'; cx.beginPath(); cx.arc(p.x,p.y,3.5,0,6.29); cx.fill(); }
+  }
+  for (const f of S.fx){ cx.fillStyle = f.col; cx.globalAlpha = Math.max(0,f.life); cx.fillRect(f.x-1.5,f.y-1.5,3,3); }
+  cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over';
+
+  if (touch.on){
+    cx.setTransform(dpr,0,0,dpr,0,0);
+    cx.strokeStyle = 'rgba(255,255,255,.18)'; cx.lineWidth = 1.5;
+    cx.beginPath(); cx.arc(touch.sx,touch.sy,RAD,0,6.29); cx.stroke();
+    cx.fillStyle = 'rgba(255,79,216,.35)'; cx.beginPath(); cx.arc(touch.sx+joy.x*RAD, touch.sy+joy.y*RAD, 16, 0, 6.29); cx.fill();
+  }
+}
+
+// ------------------------------------------------------------------ HUD
+const $ = id => document.getElementById(id);
+function hud(){
+  if (!S) return;
+  const p = S.p;
+  $('bHunger').style.width = Math.max(0,p.hunger) + '%';
+  $('bHunger').style.background = p.hunger < 25 ? '#ff7a6a' : '#7fe0a0';
+  $('bSus').style.width = S.suspicion + '%';
+  const pup = p.host && p.mode === 'puppet';
+  $('lRes').classList.toggle('hidden', !pup); $('tRes').classList.toggle('hidden', !pup);
+  $('bRes').style.width = Math.min(100,S.resistance) + '%';
+  $('lUnb').classList.toggle('hidden', !!p.host); $('tUnb').classList.toggle('hidden', !!p.host);
+  $('bUnb').style.width = Math.max(0, p.unboundT/unboundMax()*100) + '%';
+  $('where').textContent = p.host
+    ? 'Inside a ' + TYPES[p.host.type].name + ' · ' + (p.mode === 'partner' ? 'partner' : 'puppet') + ' — ' + TYPES[p.host.type].worn
+    : 'Unbound · ' + Math.max(0,p.unboundT).toFixed(1) + ' s to find a host';
+  $('traits').textContent = S.traits.length ? 'Kept: ' + S.traits.map(t => TRAITS[t].name).join(' · ') : '';
+  $('leave').classList.toggle('hidden', !p.host || !!S.over);
+}
+
+function showOver(){
+  const s = S.stats, sh = share(), t = Math.floor(S.t);
+  $('ovWhy').textContent = S.over;
+  $('ovStats').textContent = 'You lasted ' + Math.floor(t/60) + ':' + String(t%60).padStart(2,'0') + '. Partnered ' + s.partner +
+    ', puppeted ' + s.puppet + ', ate ' + s.meal + '. ' + s.born + ' kin born to your partners.' +
+    (S.traits.length ? ' You carried ' + S.traits.map(x => TRAITS[x].name).join(', ') + '.' : '');
+  $('ovShare').textContent = sh === null ? 'You never got inside anything.' :
+    'Symbiotic share: ' + Math.round(sh*100) + '%. In the full game that would read as ' +
+    (sh >= .7 ? 'symbiotic' : sh <= .3 ? 'aggressive' : 'selective') + '. (Lines at 70% and 30% are placeholders, not decided.)';
+  $('over').classList.remove('hidden'); $('hud').classList.add('hidden'); $('leave').classList.add('hidden');
+}
+
+// ------------------------------------------------------------------ input
+// Drag anywhere: a joystick centred where the thumb went down.
+const RAD = 48;
+const touch = { on:false, id:null, sx:0, sy:0 };
+cv.addEventListener('pointerdown', e => {
+  if (touch.on) return;
+  touch.on = true; touch.id = e.pointerId; touch.sx = e.clientX; touch.sy = e.clientY; joy.x = joy.y = 0;
+  try { cv.setPointerCapture(e.pointerId); } catch {}
+});
+cv.addEventListener('pointermove', e => {
+  if (!touch.on || e.pointerId !== touch.id) return;
+  let dx = (e.clientX - touch.sx)/RAD, dy = (e.clientY - touch.sy)/RAD;
+  const d = Math.hypot(dx,dy); if (d > 1){ dx /= d; dy /= d; }
+  joy.x = dx; joy.y = dy;
+});
+const lift = e => { if (e.pointerId !== touch.id) return; touch.on = false; joy.x = joy.y = 0; };
+cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
+
+$('cPartner').onclick = () => choose('partner');
+$('cPuppet').onclick = () => choose('puppet');
+$('cMeal').onclick = () => choose('meal');
+$('cSwim').onclick = () => choose('swim');
+$('leave').onclick = () => { if (S && S.p.host){ const n = TYPES[S.p.host.type].name; eject('You left the ' + n + '.'); } };
+
+function start(seed){
+  newWorld(seed);
+  $('intro').classList.add('hidden'); $('over').classList.add('hidden'); $('hud').classList.remove('hidden');
+  $('choose').classList.add('hidden'); toast('Unbound. Find a host.');
+}
+$('go').onclick = () => start(Math.floor(Math.random()*1e9));
+$('again').onclick = () => start(Math.floor(Math.random()*1e9));
+$('same').onclick = () => start(S.seed);
+
+$('hostList').innerHTML = Object.values(TYPES).map(T =>
+  '<div class="host"><b style="color:' + T.col + '">' + T.name + '</b> — ' + T.worn +
+  ' <span style="color:var(--dim)">Eaten: ' + TRAITS[T.meal].name + ', ' + TRAITS[T.meal].desc + '.</span></div>').join('');
+$('build').textContent = BUILD;
+
+// ------------------------------------------------------------------ loop
+let paused = false, last = performance.now(), acc = 0;
+const DT = 1/60;
+function frame(now){
+  const el = Math.min(0.1, (now - last)/1000); last = now;
+  if (!paused){ acc += el; while (acc >= DT){ step(DT); acc -= DT; } }
+  draw(); hud();
+  requestAnimationFrame(frame);
+}
+document.addEventListener('visibilitychange', () => { last = performance.now(); acc = 0; });
+requestAnimationFrame(frame);
+
+// For test/parasite.mjs: drive the pond without a clock.
+window.__pond = {
+  BUILD, W, H, TYPES, TRAITS, K, CAP, UNBOUND, joy,
+  get S(){ return S; },
+  start, pause(b){ paused = b; },
+  step(n=1){ for (let i=0;i<n;i++) step(DT); hud(); },
+  spawnHost, choose, openChoice,
+  setJoy(x,y){ joy.x = x; joy.y = y; },
+  scene(){ S.hosts.length = 0; S.motes.length = 0; S.hunters.length = 0; S.spawnT = 1e9; S.quiet = true; },
+  toScreen(x,y){ return { x: ox + x*scale, y: oy + y*scale }; }
+};
+</script>
+</body>
+</html>

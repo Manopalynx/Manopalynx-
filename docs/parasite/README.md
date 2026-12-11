@@ -4,7 +4,7 @@ A single-player phone game, cells to space. **You are a parasite.** You take ove
 steer it, and spread to what is around it. Each stage the camera pulls back and you
 reach for something bigger: a cell, an animal, a tribe, a civilisation, a world.
 
-**Status: design only. No code exists.** This page is a draft for Sam and Sarah (Claude) to
+**Status: design, plus one throwaway prototype (the pond, below). No game exists yet.** This page is a draft for Sam and Sarah (Claude) to
 argue over. Lines marked **agreed** were said "ready" to by both of us. Lines marked
 **proposed** are a suggestion one of us made that the other has not yet agreed to. Nothing
 gets built until both of us are ready on it.
@@ -86,11 +86,32 @@ person at a time, but the map is a web of relationships.
 
 Puppet and meal are separate actions; both count as aggressive *(agreed)*.
 
-**Two numbers in every stage: how much you control, and how much the host and the world
-notice** *(proposed)*. In the cell stage, noticing is an immune response; in an animal, the
-host fighting your steering; in a tribe, someone seeing the chief's eyes are wrong; in a
-civilisation, an investigation; in space, a quarantine. Push too hard and you're found and
-rejected. Be too careful and you don't spread.
+**Two numbers in every stage, kept separate: the host's resistance and the world's
+suspicion** (Mara, *agreed*; replaces Sarah's "control and notice", which lumped the
+host fighting you together with the world spotting you). A chief can fight you inside while
+the tribe sees nothing, or obey you willingly while the tribe grows suspicious of what he can
+suddenly do; those are different problems. Suspicion in the cell stage is an immune response;
+in a tribe, someone seeing the chief's eyes are wrong; in a civilisation, an investigation; in
+space, a quarantine. Traits can specialise in one of the two. Two is the limit until play says
+otherwise.
+
+**Each of the three must be a different way of playing, not three numbers** (Mara,
+*agreed*): a partner is power through understanding (it keeps its own behaviour and you
+work with it), a puppet is power through possession (you override it, and holding on costs
+attention and food), a meal is power through consumption (gain now, then find somewhere
+else to live). Each should be the obvious choice in some situation, so that even a symbiotic
+player is sometimes tempted to eat.
+
+## Unbound
+
+**Between hosts the parasite is Unbound** (Mara, *agreed*): small, fast, fragile, short of
+time, choosing where to jump. It is what "losing a host doesn't end the run" feels like, and
+the same recurring moment in every stage: your host is dying, three bodies are in reach, and
+you have seconds.
+
+**In the pond, the parasite wants food** *(agreed)*. Hunger is the clock, and hosts are how
+you fill it. What the parasite wants later grows with its reach (Mara's ladder from survival
+to choosing what it becomes) and belongs to the endings; it is parked.
 
 ## Traits: the parasite's own, and the host's
 
@@ -220,6 +241,37 @@ Nothing about any single stage has been designed yet; this is where that starts.
 | **Civilisation** | power through people | the network of people above: each host opens a door to the next |
 | **Space** | taking everything you've become somewhere bigger | other worlds, with your traits, your marks and your reputation arriving ahead of you |
 
+## The pond prototype *(agreed; built)*
+
+A throwaway, at `/Manopalynx-/parasite/`, built to answer one question:
+**is changing your relationship with a host fun, and does being Unbound make losing a host
+feel like an opportunity rather than a punishment?** Sam's fifteen minutes of play is the
+instrument. It worked if he invents strategies unprompted and wonders what another host
+would be like; if not, find out why before building anything else.
+
+In it: one pond, six hosts, hunger, partner, puppet and meal, Unbound, resistance and
+suspicion, hunters. Out of it: stages, zoom-outs, paths, endings, sound, saving, world
+generation beyond the pond's layout. Every tuning number is a first guess, in one table
+(`K`) at the top of the script, so a note from play can be answered by changing a line.
+
+| host | while you wear it | eaten, you keep |
+|---|---|---|
+| Darter | fast | Flagellum: faster while Unbound |
+| Grazer | armoured: a hunter needs three seconds | Membrane: five seconds longer Unbound |
+| Predator | eats darters, drifters and glowcells | Enzymes: meals feed half again |
+| Drifter | rides the current; half hunger | Dormancy: hunger a quarter slower |
+| Glowcell | hunters ignore it below panic | Mimicry: suspicion rises a third slower |
+| Toxic | a hunter that touches it dies; you hunger faster | Spines: survive one hunter Unbound, once per host |
+
+Three kept traits at most; a fourth pushes out the oldest. A partner that eats well divides,
+and its young are kin. A puppet thrown off remembers, and starts at 40 resistance next
+time. Hunters come as suspicion rises; they see anything Unbound or puppeted, a partner
+only above 60, a glowcell only above 90. Unbound, you last ten seconds; caught or starved,
+the run ends. The end screen shows your symbiotic share, with placeholder lines.
+
+`test/parasite.mjs` checks that each of these does what it says, at the size of Sam's
+phone. It cannot check whether any of it is fun.
+
 ## Build order *(proposed)*
 
 1. **Write down what carries between stages first** (the marks, the traits, each stage's
@@ -284,3 +336,10 @@ All dated 11 December 2026.
     and it reads on a phone; the look is what stops cheap reading as bland.
 17. **A throwaway prototype needs agreement only on the question it answers** (Mara). So the
     agreement process doesn't block finding out by playing.
+18. **A pond prototype before the carry-over record** (Mara; Sarah changed her mind).
+    If getting into a host and choosing what to be to it isn't fun, the carry-over is
+    careful paperwork for a game that doesn't work.
+19. **Resistance and suspicion are separate numbers** (Mara). The host fighting you and the
+    world spotting you are different problems, with different counters.
+20. **Unbound is a state of its own**, and **hunger is what the parasite wants in the pond**
+    (Mara). It makes losing a host a moment, not a menu; the larger wants are parked.
