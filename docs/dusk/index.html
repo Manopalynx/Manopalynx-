@@ -3032,7 +3032,10 @@
     if (!up.salvage || dead) return;
     hull = Math.min(maxHull(), hull + n * up.salvage); showHull();
   }
-  function nextRound() { startRound(round + 1); roundBanner(); }
+  function nextRound() {
+    startRound(activeRoundPlan.next);
+    roundBanner();
+  }
   function roundBanner() {
     var b = isBossRound(round);
     var wn = wxName(), ch = round % 5 === 1 ? 'Chapter ' + (chapterOf(round) + 1) + ' \u00b7 ' + CH_NAMES[arena] + ' \u2014 ' : ''; // a new chapter names its place
@@ -3219,14 +3222,28 @@
   function banner(text, secs) {
     noteEl.textContent = text; noteEl.style.display = 'block'; bannerT = secs;
   }
+  // Existing campaign defaults. A new mode can supply its own wave, clear rule and destination.
+  var activeRoundPlan = null;
+  function campaignRoundPlan(n, where, forcedBoss) {
+    var boss = isBossRound(n);
+    return {
+      boss: boss,
+      bossKind: boss ? forcedBoss || CH_BOSS[where] : null,
+      ships: boss ? 0 : n,
+      drones: boss ? 0 : 5 * n,
+      ground: boss ? 0 : 5 * n,
+      isCleared: function () { return remaining() === 0; },
+      next: n + 1
+    };
+  }
   function startRound(n) {
     var i;
     round = n; roundLive = true; nextT = 0;
-    // every fifth round is a boss and nothing else; the rounds between carry on counting as before
-    var boss = isBossRound(n), ships = boss ? 0 : n, small = boss ? 0 : 5 * n;
     if (n === 1) chOrder = []; // a new run draws a new order
-    var c = chapterOf(n), where = chapterArena(c), kind = null;
-    if (boss) { kind = bossForce || CH_BOSS[where]; bossForce = null; if (CH_BOSS.indexOf(kind) !== where) { where = CH_BOSS.indexOf(kind); chapterForce(c, where); } }
+    var c = chapterOf(n), where = chapterArena(c);
+    var plan = activeRoundPlan = campaignRoundPlan(n, where, bossForce);
+    var boss = plan.boss, kind = plan.bossKind;
+    if (boss) { bossForce = null; if (CH_BOSS.indexOf(kind) !== where) { where = CH_BOSS.indexOf(kind); chapterForce(c, where); } }
     endWall(); wkTowersOff();
     if (walker && walker.on && !arenaHold) walkerOn(false);
     if (!arenaHold) {
@@ -3238,15 +3255,15 @@
     }
     if (arena === 2) ensureWalker(); // the volcano's bombs live with the walker, and fall in the lava chapter's ordinary rounds too
     tod = todOf(n); applyLook(); // the time of day moves on a step each round
-    ensureFleet(Math.max(1, ships)); ensureDrones(small); ensureGround(small);
+    ensureFleet(Math.max(1, plan.ships)); ensureDrones(plan.drones); ensureGround(plan.ground);
     for (i = 0; i < fleet.length; i++) {
       var f = fleet[i];
-      if (!f.boss && i < ships) { reviveShip(f, true); f.gone = 0; }
+      if (!f.boss && i < plan.ships) { reviveShip(f, true); f.gone = 0; }
       else { f.gone = Infinity; f.dying = 0; f.ship.visible = false; }
     }
     if (kind === 'dread') startBoss(bossTier(n));
     for (i = 0; i < drones.length; i++) {
-      if (i < small) spawnDrone(drones[i]);
+      if (i < plan.drones) spawnDrone(drones[i]);
       else { drones[i].alive = false; drones[i].mesh.visible = false; }
     }
     for (i = 0; i < ground.length; i++) { if (ground[i].kind) groundKind(ground[i], null); ground[i].alive = false; ground[i].group.visible = false; ground[i].ring.visible = false; }
@@ -3254,21 +3271,21 @@
     // inside the outpost's walls (the queued "ground units grouped into bases"); the rest wherever there is room
     var G = boss ? null : arena === 1 ? iceLayout() : arena === 2 ? lavaLayout() : duskLayout(), inYard = 0;
     if (G) {
-      for (i = 0; i < Math.min(12, Math.floor(small / 3)); i++) spawnDrone(drones[i], G.lake || G.hills); // over the lake, or in the dusk hills over the hills
+      for (i = 0; i < Math.min(12, Math.floor(plan.drones / 3)); i++) spawnDrone(drones[i], G.lake || G.hills); // over the lake, or in the dusk hills over the hills
       // the bases' guns: the large base's eight first, then three to each camp, while there are guns to give
       G.bases.forEach(function (o) {
         var spots = o.guns === 8 ? [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] : [[-0.6, -0.4], [0.6, -0.4], [0, 0.55]], step = o.half * 0.55;
-        for (var q = 0; q < spots.length && inYard < small; q++) { setGround(ground[inYard], o.x + spots[q][0] * step, o.z + spots[q][1] * step); inYard++; }
+        for (var q = 0; q < spots.length && inYard < plan.ground; q++) { setGround(ground[inYard], o.x + spots[q][0] * step, o.z + spots[q][1] * step); inYard++; }
       });
       // the lava lake's islands, and the dusk hills' mesas: a battery of two on each
       (G.islands || G.mesas || []).forEach(function (is) {
-        for (var q = -1; q <= 1 && inYard < small; q += 2) { setGround(ground[inYard], is.x + q * is.r * 0.35, is.z); inYard++; }
+        for (var q = -1; q <= 1 && inYard < plan.ground; q += 2) { setGround(ground[inYard], is.x + q * is.r * 0.35, is.z); inYard++; }
       });
     }
-    for (i = inYard; i < small; i++) placeGround(ground[i]);
+    for (i = inYard; i < plan.ground; i++) placeGround(ground[i]);
     // the region's own: the last few of those just put down in the open become lancers on the ice, crawlers in the hills
-    var own = arena === 2 ? 0 : Math.min(regionCount(n), small - inYard); // a boss round has no ordinary ground units, so none to turn
-    for (i = 0; i < own; i++) { var og = ground[small - 1 - i]; setKindAt(og, arena === 1 ? 'lance' : 'crawl', og.pos.x, og.pos.z); }
+    var own = arena === 2 ? 0 : Math.min(regionCount(n), plan.ground - inYard); // a boss round has no ordinary ground units, so none to turn
+    for (i = 0; i < own; i++) { var og = ground[plan.ground - 1 - i]; setKindAt(og, arena === 1 ? 'lance' : 'crawl', og.pos.x, og.pos.z); }
     emberReset(boss || arena !== 2 ? 0 : n);
     if (kind === 'dread') bossEscort(bossTier(n));
     if (kind === 'wall') startWall(bossTier(n));
@@ -3283,7 +3300,7 @@
     updateReadout();
   }
   function checkRound() {
-    if (!roundLive || remaining() > 0) return;
+    if (!roundLive || !activeRoundPlan.isCleared()) return;
     roundLive = false; nextT = 2.4;
     hull = maxHull(); showHull();
     shield = maxShield(); showShield();
@@ -4864,7 +4881,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'aim-1', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-foundation-1', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
