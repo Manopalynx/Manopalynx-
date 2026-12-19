@@ -1911,7 +1911,7 @@
     // on the plain and the circle inside the rock
     var top = Math.max(height(cx, cz), 0);
     for (var q = 0; q < 48; q++) top = Math.max(top, height(cx + Math.cos(q * 0.1309) * d.r, cz + Math.sin(q * 0.1309) * d.r)); // 48 round it: eight could straddle the ice wall's crest, and now and then so could 24
-    d.c.set(cx, top + 16 + Math.random() * 38, cz);
+    d.c.set(cx, Math.max(top + 16 + Math.random() * 38, around && around.minY || 0), cz);
     d.clear = d.c.y - top; d.off = d.off || new THREE.Vector3(); d.off.set(0, 0, 0); d.reT = Math.random() * 0.2; // how high it keeps over its circle, and how far the wind has drifted it
     d.w = (0.25 + Math.random() * 0.4) * (Math.random() < 0.5 ? -1 : 1);
     d.ph = Math.random() * 6.283;
@@ -3039,7 +3039,7 @@
   function roundBanner() {
     var b = isBossRound(round);
     var wn = wxName(), ch = round % 5 === 1 ? 'Chapter ' + (chapterOf(round) + 1) + ' \u00b7 ' + CH_NAMES[arena] + ' \u2014 ' : ''; // a new chapter names its place
-    banner(ch + 'Round ' + round + (wn ? ' \u00b7 ' + wn : '') + (!b ? '' : wallOn ? ' \u2014 The Ice Wall. Break its cracks to bring it down.' : walkF && walkF.gone <= 0 ? ' \u2014 The Walker. Shoot out its knees to bring it down.' : ' \u2014 Dreadnought. Destroy the shield generator at its core.'), b || ch ? 5 : 2.5);
+    banner(ch + 'Round ' + round + (wn ? ' \u00b7 ' + wn : '') + (!b ? (activeRoundPlan.escortScreen ? ' \u2014 Escort screen' : '') : wallOn ? ' \u2014 The Ice Wall. Break its cracks to bring it down.' : walkF && walkF.gone <= 0 ? ' \u2014 The Walker. Shoot out its knees to bring it down.' : ' \u2014 Dreadnought. Destroy the shield generator at its core.'), b || ch ? 5 : 2.5);
     sfx(b ? 'boss' : 'round');
   }
   function offerUpgrades() {
@@ -3226,12 +3226,15 @@
   var activeRoundPlan = null;
   function campaignRoundPlan(n, where, forcedBoss) {
     var boss = isBossRound(n);
+    // First-map pacing trial: one focused air fight before the dreadnought.
+    var escortScreen = n === 4 && where === 0;
     return {
       boss: boss,
       bossKind: boss ? forcedBoss || CH_BOSS[where] : null,
-      ships: boss ? 0 : n,
-      drones: boss ? 0 : 5 * n,
-      ground: boss ? 0 : 5 * n,
+      ships: escortScreen ? 1 : boss ? 0 : n,
+      drones: escortScreen ? 8 : boss ? 0 : 5 * n,
+      ground: escortScreen || boss ? 0 : 5 * n,
+      escortScreen: escortScreen,
       isCleared: function () { return remaining() === 0; },
       next: n + 1
     };
@@ -3241,7 +3244,7 @@
     round = n; roundLive = true; nextT = 0;
     if (n === 1) chOrder = []; // a new run draws a new order
     var c = chapterOf(n), where = chapterArena(c);
-    var plan = activeRoundPlan = campaignRoundPlan(n, where, bossForce);
+    var plan = activeRoundPlan = campaignRoundPlan(n, n === 4 && arenaHold ? arena : where, bossForce);
     var boss = plan.boss, kind = plan.bossKind;
     if (boss) { bossForce = null; if (CH_BOSS.indexOf(kind) !== where) { where = CH_BOSS.indexOf(kind); chapterForce(c, where); } }
     endWall(); wkTowersOff();
@@ -3262,8 +3265,12 @@
       else { f.gone = Infinity; f.dying = 0; f.ship.visible = false; }
     }
     if (kind === 'dread') startBoss(bossTier(n));
+    var escort = plan.escortScreen ? fleet[0] : null;
+    var screen = escort ? { x: Math.cos(escort.angle) * escort.radius * SCALE,
+      z: Math.sin(escort.angle) * escort.radius * SCALE, R: 76,
+      minY: Math.max(0, (escort.flyAlt || escort.alt) - 30) } : null;
     for (i = 0; i < drones.length; i++) {
-      if (i < plan.drones) spawnDrone(drones[i]);
+      if (i < plan.drones) { if (screen) spawnDrone(drones[i], screen); else spawnDrone(drones[i]); }
       else { drones[i].alive = false; drones[i].mesh.visible = false; }
     }
     for (i = 0; i < ground.length; i++) { if (ground[i].kind) groundKind(ground[i], null); ground[i].alive = false; ground[i].group.visible = false; ground[i].ring.visible = false; }
@@ -3271,7 +3278,7 @@
     // inside the outpost's walls (the queued "ground units grouped into bases"); the rest wherever there is room
     var G = boss ? null : arena === 1 ? iceLayout() : arena === 2 ? lavaLayout() : duskLayout(), inYard = 0;
     if (G) {
-      for (i = 0; i < Math.min(12, Math.floor(plan.drones / 3)); i++) spawnDrone(drones[i], G.lake || G.hills); // over the lake, or in the dusk hills over the hills
+      if (!screen) for (i = 0; i < Math.min(12, Math.floor(plan.drones / 3)); i++) spawnDrone(drones[i], G.lake || G.hills); // over the lake, or in the dusk hills over the hills
       // the bases' guns: the large base's eight first, then three to each camp, while there are guns to give
       G.bases.forEach(function (o) {
         var spots = o.guns === 8 ? [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] : [[-0.6, -0.4], [0.6, -0.4], [0, 0.55]], step = o.half * 0.55;
@@ -4881,7 +4888,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-foundation-1', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-round-four-1', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
