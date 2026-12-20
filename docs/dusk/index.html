@@ -2597,8 +2597,8 @@
       shipPos.set(start[0],29,start[1]);yaw=Math.atan2(start[0]-port[0],start[1]-port[1]);
     }
     if(samPractice && practiceRound===20){
-      var p20=wreckPoint(WRECK_FRAME,-10,-90), c20=wreckPoint(WRECK_FRAME,34,-211);
-      shipPos.set(p20[0],48,p20[1]);yaw=Math.atan2(p20[0]-c20[0],p20[1]-c20[1]);
+      var p20=wreckPoint(WRECK_FRAME,-10,-90), c20=wreckCarrierCourse(0);
+      shipPos.set(p20[0],71,p20[1]);yaw=Math.atan2(p20[0]-c20.x,p20[1]-c20.z);
     }
     pitch = 0; bank = 0; speed = 24;
     basis();
@@ -4300,7 +4300,7 @@
     var beam=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,8),new THREE.MeshBasicMaterial({color:0xffb66b,transparent:true,opacity:0.65,depthWrite:false}));
     beam.visible=false;scene.add(beam);
     g.scale.setScalar(WRECK_CARRIER_SCALE);
-    var r={group:g,lens:lens,ports:ports,lamps:lamps,beam:beam,dir:new THREE.Vector3(),tip:new THREE.Vector3(),
+    var r={group:g,lens:lens,ports:ports,lamps:lamps,beam:beam,dir:new THREE.Vector3(),beamAim:new THREE.Vector3(),tip:new THREE.Vector3(),
       scale:WRECK_CARRIER_SCALE,alive:false,hulls:[],parts:[],hp:0,maxHp:WRECK_CARRIER_HP};
     addBar(r);r.bar.visible=false;
     box(g,-6,-6.3,-12,4.5,1.1,7.4,teal);
@@ -4349,12 +4349,18 @@
     });
     for(var i=0;i<shots.length;i++)if(shots[i].wreckShot){shots[i].life=0;shots[i].mesh.visible=false;}
   }
+  function wreckCarrierCourse(age) {
+    // A broad circuit takes the carrier over all four quarters, with its bow leading the turn.
+    var phase=0.155+age*Math.PI*2/76, sn=Math.sin(phase), cs=Math.cos(phase);
+    var pt=wreckPoint(WRECK_FRAME,218*sn,9-220*cs);
+    var tangent=wreckPoint(WRECK_FRAME,218*cs,220*sn);
+    return {x:pt[0],y:94+4*Math.sin(phase*2),z:pt[1],yaw:Math.atan2(tangent[0],tangent[1])};
+  }
   function wreckCarrierPose(r,dt) {
     r.age+=dt;
-    var wave=r.age*0.15,pt=wreckPoint(WRECK_FRAME,34+45*Math.sin(wave),-211+26*Math.sin(wave*0.79));
-    r.yaw=Math.PI/4+0.31*Math.sin(wave*0.75);
-    r.group.rotation.y=r.yaw;
-    r.group.position.set(pt[0],66+Math.sin(wave*1.2)*5,pt[1]);
+    var pt=wreckCarrierCourse(r.age);
+    r.group.rotation.y=r.yaw=pt.yaw;
+    r.group.position.set(pt.x,pt.y,pt.z);
     r.hulls=[wreckCarrierSolid(r,r.group.position,9.2,6.1,23)];
     r.parts.forEach(function(p){
       var q=p.spec;
@@ -4545,7 +4551,9 @@
     if(r.charge>0){
       if(r.charge>0.40)r.port=wreckCarrierPort(r,shipPos);
       var from=wreckCarrierMuzzle(r), isBeam=r.pattern===1;
-      if(r.charge>0.40)r.dir.copy(shipPos).sub(from).normalize();
+      if(r.charge>0.40)r.beamAim.copy(shipPos);
+      // Keep the dodge point fixed after lock even while the muzzle travels with the ship.
+      r.dir.copy(r.beamAim).sub(from).normalize();
       r.charge-=dt;
       r.lamps.forEach(function(l,i){l.scale.setScalar(i===r.port ? 1.17+0.38*Math.sin(r.charge*19)**2 : 1);
         l.material.color.set(i===r.port && r.charge<0.4 ? 0xffffff : 0xffbc58);});
@@ -5999,7 +6007,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-wreck-carrier-15', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-wreck-carrier-16', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
