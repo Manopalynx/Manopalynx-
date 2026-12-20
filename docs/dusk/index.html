@@ -413,7 +413,7 @@
       return alongX ? [sign*p[0],p[1]] : [p[1],sign*p[0]];
     });
   }
-  function markIceBatteries(layout) {
+  function markOpenBatteries(layout) {
     layout.bases.forEach(function (post) {
       if (post.guns !== 3) return;
       post.wallH = 3;
@@ -450,7 +450,7 @@
     var small = SCALE < 1.8 ? 3 : 5, tries = [[165, 1.0], [255, 0.95], [75, 1.05], [205, 1.15], [290, 0.9], [110, 1.15], [340, 1.15]];
     for (var t = 0; t < tries.length && L.bases.length < small + 1; t++) base(tries[t][0], L.rc * tries[t][1], 12, 3);
     // the bases sit on the ground as the territories leave it, so find that first, without them
-    markIceBatteries(L);
+    markOpenBatteries(L);
     L.bases.forEach(function (b) { b.floor = Math.max(3, iceGroundNoBases(b.x, b.z)); }); // a camp on the lake stands on a platform of ice: its guns, like every ground unit, 2.5 or more clear of the water line
     return L;
   }
@@ -566,6 +566,13 @@
     for (i = 0; i < 4; i++) out[i] = sum > 0 ? out[i] / sum * rad : 0;
     return rad;
   }
+  function tuneLavaForts(layout, scale) {
+    markOpenBatteries(layout);
+    if (scale !== scaleOf(2)) return;
+    // The core sits 10 above the floor. Keep its first-visit rampart below it on all sides.
+    var fort = layout.bases.find(function (o) { return o.guns === 8; });
+    if (fort) fort.wallH = 7;
+  }
   function lavaLayout() {
     if (LAVA_T_AT === SCALE) return LAVA_T;
     LAVA_T_AT = SCALE;
@@ -596,6 +603,7 @@
     base(115, L.rc, (outer - 165) * 0.25, 8);
     var small = SCALE < 1.8 ? 3 : 5, tries = [[80, 1.0], [160, 1.05], [200, 0.95], [20, 1.0], [250, 1.1], [180, 1.15], [60, 1.15], [140, 0.92]];
     for (var t = 0; t < tries.length && L.bases.length < small + 1; t++) base(tries[t][0], L.rc * tries[t][1], 12, 3);
+    tuneLavaForts(L, SCALE);
     // a base stands on its ground as the territories leave it, and at least 4 up: rock, clear of the lava
     // ...and on the forest's floor, not on a column: a first version set its floor from the ground at its centre, and at
     // full size the large base sat on top of a column, 40 up
@@ -3070,7 +3078,7 @@
   function roundBanner() {
     var b = isBossRound(round);
     var wn = wxName(), ch = round % 5 === 1 ? 'Chapter ' + (chapterOf(round) + 1) + ' \u00b7 ' + CH_NAMES[arena] + ' \u2014 ' : ''; // a new chapter names its place
-    banner(ch + 'Round ' + round + (wn ? ' \u00b7 ' + wn : '') + (!b ? (round === 6 && iceCore && iceCore.alive ? ' · Take down the guns to expose the core' : '') : wallOn ? ' \u2014 The Ice Wall. Break its cracks to bring it down.' : walkF && walkF.gone <= 0 ? ' \u2014 The Walker. Shoot out its knees to bring it down.' : ' \u2014 Dreadnought. Destroy the shield generator at its core.'), b || ch ? 5 : 2.5);
+    banner(ch + 'Round ' + round + (wn ? ' \u00b7 ' + wn : '') + (!b ? ((round === 6 || round === 11) && iceCore && iceCore.alive ? ' · Take down the guns to expose the core' : '') : wallOn ? ' \u2014 The Ice Wall. Break its cracks to bring it down.' : walkF && walkF.gone <= 0 ? ' \u2014 The Walker. Shoot out its knees to bring it down.' : ' \u2014 Dreadnought. Destroy the shield generator at its core.'), b || ch ? 5 : 2.5);
     sfx(b ? 'boss' : 'round');
   }
   function offerUpgrades() {
@@ -3325,14 +3333,14 @@
       G.bases.forEach(function (o) {
         var spots = o.guns === 8 ? [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] : [[-0.6, -0.4], [0.6, -0.4], [0, 0.55]], step = o.half * 0.55;
         var first = inYard;
-        if (arena === 1 && o.openPads) { spots = o.openPads; step = 1; }
-        if (isIceTrialOutpost(n, arena, o)) {
+        if (o.openPads) { spots = o.openPads; step = 1; }
+        if (isCampaignStronghold(n, arena, o)) {
           spots = iceTurretSpots(o);
           step = 1;
         }
         var gunSlots = tunedIce && o.guns === 3 ? iceBatteryCount(plan.ground - coreGuns - 1, smallIndex++, smallCamps) : spots.length;
         for (var q = 0; q < gunSlots && inYard < plan.ground; q++) { setGround(ground[inYard], o.x + spots[q][0] * step, o.z + spots[q][1] * step); inYard++; }
-        if (isIceTrialOutpost(n, arena, o)) showIceCore(o, ground.slice(first, inYard));
+        if (isCampaignStronghold(n, arena, o)) showIceCore(o, ground.slice(first, inYard));
       });
       // the lava lake's islands, and the dusk hills' mesas: a battery of two on each
       (G.islands || G.mesas || []).forEach(function (is) {
@@ -3524,7 +3532,7 @@
     salvage(4); addScore('drone'); chainBlast(d.mesh.position, 1);
     updateReadout(); checkRound();
   }
-  // First Ice chapter: the main outpost can be dismantled gun by gun, or disabled via its core.
+  // One stronghold per first visit to Ice or Lava; share the same core and links across maps.
   var iceCore = null, icePowerLinks = [], ICE_CORE_HP = 480;
   function resetIceOutpost() {
     hideIceCore();
@@ -3556,8 +3564,8 @@
     iceCore.alive = false; iceCore.group.visible = false; iceCore.guns = [];
     iceCore.ring.visible = false; iceCore.beam.visible = false;
   }
-  function isIceTrialOutpost(n, where, base) {
-    return where === 1 && n >= 6 && n <= 9 && base.guns === 8;
+  function isCampaignStronghold(n, where, base) {
+    return base.guns === 8 && (where === 1 && n >= 6 && n <= 9 || where === 2 && n >= 11 && n <= 14);
   }
   function iceTurretSpots(o) {
     var u = o.half + o.wallT * 0.5, v = o.half * 0.73;
@@ -5098,7 +5106,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-lava-progression-1', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-lava-stronghold-1', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
