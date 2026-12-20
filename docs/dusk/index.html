@@ -413,13 +413,12 @@
       return alongX ? [sign*p[0],p[1]] : [p[1],sign*p[0]];
     });
   }
-  function markIceTrialBattery(layout, scale) {
-    // One small camp, first Ice chapter only. Do not touch the stronghold or later Ice layouts.
-    if (scale !== scaleOf(1)) return;
-    var post = layout.bases.find(function (o) { return o.guns === 3; });
-    if (!post) return;
-    post.wallH = 3;
-    post.openPads = iceBatteryPads(post);
+  function markIceBatteries(layout) {
+    layout.bases.forEach(function (post) {
+      if (post.guns !== 3) return;
+      post.wallH = 3;
+      post.openPads = iceBatteryPads(post);
+    });
   }
   function iceLayout() {
     if (ICE_T_AT === SCALE) return ICE_T;
@@ -451,7 +450,7 @@
     var small = SCALE < 1.8 ? 3 : 5, tries = [[165, 1.0], [255, 0.95], [75, 1.05], [205, 1.15], [290, 0.9], [110, 1.15], [340, 1.15]];
     for (var t = 0; t < tries.length && L.bases.length < small + 1; t++) base(tries[t][0], L.rc * tries[t][1], 12, 3);
     // the bases sit on the ground as the territories leave it, so find that first, without them
-    markIceTrialBattery(L, SCALE);
+    markIceBatteries(L);
     L.bases.forEach(function (b) { b.floor = Math.max(3, iceGroundNoBases(b.x, b.z)); }); // a camp on the lake stands on a platform of ice: its guns, like every ground unit, 2.5 or more clear of the water line
     return L;
   }
@@ -3256,17 +3255,24 @@
   }
   // Existing campaign defaults. A new mode can supply its own wave, clear rule and destination.
   var activeRoundPlan = null;
-  // Dusk Hills opening only. Keep the stock spawn rules and all later waves.
+  // First visit to each tuned arena; later laps keep stock scaling.
   var DUSK_OPENING_MIX = [[1, 5, 5], [1, 8, 7], [2, 8, 8], [2, 10, 10]];
+  var ICE_OPENING_MIX = [[2, 10, 13], [2, 12, 15], [3, 13, 17], [3, 14, 19]];
+  function iceBatteryCount(budget, index, camps) {
+    if (!camps) return 0;
+    return Math.min(3, Math.floor(budget / camps) + (index < budget % camps ? 1 : 0));
+  }
   function campaignRoundPlan(n, where, forcedBoss, otherArenaHeld) {
     var boss = isBossRound(n);
-    var mix = where === 0 && !otherArenaHeld && n >= 1 && n <= 4 ? DUSK_OPENING_MIX[n - 1] : null;
+    var iceOpening = where === 1 && !otherArenaHeld && n >= 6 && n <= 9;
+    var mix = iceOpening ? ICE_OPENING_MIX[n - 6] : where === 0 && !otherArenaHeld && n >= 1 && n <= 4 ? DUSK_OPENING_MIX[n - 1] : null;
     return {
       boss: boss,
       bossKind: boss ? forcedBoss || CH_BOSS[where] : null,
       ships: boss ? 0 : mix ? mix[0] : n,
       drones: boss ? 0 : mix ? mix[1] : 5 * n,
       ground: boss ? 0 : mix ? mix[2] : 5 * n,
+      iceOpening: iceOpening,
       isCleared: function () { return remaining() === 0; },
       next: n + 1
     };
@@ -3277,7 +3283,7 @@
     round = n; roundLive = true; nextT = 0;
     if (n === 1) chOrder = []; // a new run draws a new order
     var c = chapterOf(n), where = chapterArena(c);
-    var plan = activeRoundPlan = campaignRoundPlan(n, where, bossForce, arenaHold && arena !== 0);
+    var plan = activeRoundPlan = campaignRoundPlan(n, where, bossForce, arenaHold && arena !== where);
     var boss = plan.boss, kind = plan.bossKind;
     if (boss) { bossForce = null; if (CH_BOSS.indexOf(kind) !== where) { where = CH_BOSS.indexOf(kind); chapterForce(c, where); } }
     endWall(); wkTowersOff();
@@ -3308,7 +3314,12 @@
     var G = boss ? null : arena === 1 ? iceLayout() : arena === 2 ? lavaLayout() : duskLayout(), inYard = 0;
     if (G) {
       for (i = 0; i < Math.min(12, Math.floor(plan.drones / 3)); i++) spawnDrone(drones[i], G.lake || G.hills); // over the lake, or in the dusk hills over the hills
-      // the bases' guns: the large base's eight first, then three to each camp, while there are guns to give
+      // Keep the opening stronghold fully staffed, spread the remaining guns across the small camps,
+      // and leave one ground slot in the open for a Lancer.
+      var tunedIce = plan.iceOpening && arena === 1;
+      var smallCamps = tunedIce ? G.bases.filter(function (o) { return o.guns === 3; }).length : 0;
+      var coreGuns = tunedIce && G.bases.some(function (o) { return o.guns === 8; }) ? 8 : 0;
+      var smallIndex = 0;
       G.bases.forEach(function (o) {
         var spots = o.guns === 8 ? [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] : [[-0.6, -0.4], [0.6, -0.4], [0, 0.55]], step = o.half * 0.55;
         var first = inYard;
@@ -3317,7 +3328,8 @@
           spots = iceTurretSpots(o);
           step = 1;
         }
-        for (var q = 0; q < spots.length && inYard < plan.ground; q++) { setGround(ground[inYard], o.x + spots[q][0] * step, o.z + spots[q][1] * step); inYard++; }
+        var gunSlots = tunedIce && o.guns === 3 ? iceBatteryCount(plan.ground - coreGuns - 1, smallIndex++, smallCamps) : spots.length;
+        for (var q = 0; q < gunSlots && inYard < plan.ground; q++) { setGround(ground[inYard], o.x + spots[q][0] * step, o.z + spots[q][1] * step); inYard++; }
         if (isIceTrialOutpost(n, arena, o)) showIceCore(o, ground.slice(first, inYard));
       });
       // the lava lake's islands, and the dusk hills' mesas: a battery of two on each
@@ -3327,7 +3339,7 @@
     }
     for (i = inYard; i < plan.ground; i++) placeGround(ground[i]);
     // the region's own: the last few of those just put down in the open become lancers on the ice, crawlers in the hills
-    var own = arena === 2 ? 0 : Math.min(regionCount(n), plan.ground - inYard); // a boss round has no ordinary ground units, so none to turn
+    var own = arena === 2 ? 0 : Math.min(plan.iceOpening && arena === 1 ? 1 : regionCount(n), plan.ground - inYard); // a boss round has no ordinary ground units, so none to turn
     for (i = 0; i < own; i++) { var og = ground[plan.ground - 1 - i]; setKindAt(og, arena === 1 ? 'lance' : 'crawl', og.pos.x, og.pos.z); }
     emberReset(boss || arena !== 2 ? 0 : n);
     if (kind === 'dread') bossEscort(bossTier(n));
@@ -5084,7 +5096,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-ice-battery-1', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-ice-progression-1', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
