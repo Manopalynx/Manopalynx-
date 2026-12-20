@@ -290,7 +290,7 @@
 <button type="button" class="sam" id="sam">Sam</button>
 <div class="dev" id="dev">
   <h2>Jump to map · practice</h2>
-  <div class="dev-snd" id="devMaps"><button type="button" class="dev-btn" data-map-round="1">Dusk Hills</button><button type="button" class="dev-btn" data-map-round="6">Ice Field</button><button type="button" class="dev-btn" data-map-round="11">Lava Field</button><button type="button" class="dev-btn" data-map-round="16">Wreck Field</button><button type="button" class="dev-btn" id="devCampaign">Restart campaign</button></div>
+  <div class="dev-snd" id="devMaps"><button type="button" class="dev-btn" data-map-round="1">Dusk Hills</button><button type="button" class="dev-btn" data-map-round="6">Ice Field</button><button type="button" class="dev-btn" data-map-round="11">Lava Field</button><button type="button" class="dev-btn" data-map-round="16">Wreck Field</button><button type="button" class="dev-btn" data-map-round="18">Salvage Stronghold</button><button type="button" class="dev-btn" id="devCampaign">Restart campaign</button></div>
   <h2 style="margin-top:16px">Upgrades</h2><div class="dev-list" id="devList"></div>
   <h2>Sounds</h2><div class="dev-diag" id="devDiag"></div><div class="dev-snd" id="devSnd"></div>
   <div class="dev-foot"><button type="button" class="dev-btn" id="devWalker">Boss: walker</button><button type="button" class="dev-btn" id="devWall">Boss: ice wall</button><button type="button" class="dev-btn" id="devBoss">Boss: dreadnought</button><button type="button" class="dev-btn" id="devTime">Time: dusk</button><button type="button" class="dev-btn" id="devWx">Weather: clear</button><button type="button" class="dev-btn" id="devRaid">Send interceptors</button><button type="button" class="dev-btn" id="devClear">Clear round</button><button type="button" class="dev-btn" id="devClose">Close</button></div></div>
@@ -709,6 +709,10 @@
   var WRECK_FRAME=[0,0,0,0,0,-Math.PI/4], WRECK_DIAG=Math.SQRT1_2;
   var WRECK_SPIRES=[[-102,151,12,18,48],[-72,181,11,15,57],[-131,193,16,20,41],[-95,224,13,16,65],[-154,239,17,19,63],[-121,263,14,17,45],[-63,251,12,15,39],[-178,200,16,11,30],[-191,271,16,19,54],[-87,289,13,18,54],[107,-150,11,14,50],[156,-143,12,16,59],[131,-188,13,18,49],[173,-191,14,19,64],[110,-229,14,18,51],[181,-242,15,19,43],[145,-269,15,17,57],[184,-282,14,16,47],[205,-158,15,17,37],[-194,-173,21,24,56],[-159,-212,14,16,41],[-119,-207,13,18,49],[-124,-248,14,18,57]];
   var WRECK_POOLS=[[-194,-55,21,13], [216,67,23,15], [-100,-128,19,12]];
+  var WRECK_FORT_U=88, WRECK_FORT_V=-119, WRECK_FORT_FLOOR=7.8;
+  var WRECK_FORT_FRAME=[(WRECK_FORT_U+WRECK_FORT_V)*WRECK_DIAG,(WRECK_FORT_V-WRECK_FORT_U)*WRECK_DIAG,0,0,0,-Math.PI/4];
+  var WRECK_FORT_GUNS=[[-18,-21,5],[-18,22,6],[10,-26,7],[11,25,8]];
+  var wreckFortActive=false,wreckFortGroup,wreckFortShapes=[];
   function wreckTrench(v) {
     return 12*Math.sin(v*0.017)*smooth(-65,-140,v)+12*Math.sin(v*0.012)*smooth(64,180,v);
   }
@@ -737,7 +741,12 @@
       h+=(6.5+(i%3)*0.8-h)*zone;
     }
     var belly=(1-smooth(42,61,Math.abs(u)))*(1-smooth(63,82,Math.abs(v)));
-    return h+(5.2-h)*belly;
+    h+=(5.2-h)*belly;
+    if(wreckFortActive){
+      var ledge=(1-smooth(28,40,Math.abs(u-WRECK_FORT_U)))*(1-smooth(37,50,Math.abs(v-WRECK_FORT_V)));
+      h+=(WRECK_FORT_FLOOR-h)*ledge;
+    }
+    return h;
   }
   function wreckPoolRadius(p,u,v) { return Math.hypot((u-p[0])/p[2],(v-p[1])/p[3]); }
   function heightWreck(x,z) {
@@ -835,6 +844,62 @@
     return true;
   }
   // The smashed orbital collar is a skyline landmark, outside the playable rim.
+  function showWreckStronghold(on) {
+    if(wreckFortActive===on)return false;
+    wreckFortActive=on;
+    if(on&&!wreckFortGroup){
+      wreckFortGroup=new THREE.Group();scene.add(wreckFortGroup);
+      var shell=new THREE.MeshStandardMaterial({color:0x526363,roughness:0.82});
+      var scrap=new THREE.MeshStandardMaterial({color:0x98613e,roughness:0.86});
+      var deep=new THREE.MeshStandardMaterial({color:0x26333a,roughness:0.92});
+      var patch=new THREE.MeshStandardMaterial({color:0xa58b65,roughness:0.77});
+      var lamp=new THREE.MeshBasicMaterial({color:0xffb967});
+      var floor=WRECK_FORT_FLOOR;
+      function panel(u,y,v,w,h,l,mat,solid,roll){
+        var p=wreckPoint(WRECK_FORT_FRAME,u,v),m=new THREE.Mesh(new THREE.BoxGeometry(w,h,l),mat);
+        m.position.set(p[0],floor+y,p[1]);m.rotation.y=Math.PI/4;
+        if(roll)m.rotateZ(roll);
+        wreckFortGroup.add(m);
+        if(solid)wreckFortShapes.push({x:p[0],y:floor+y,z:p[1],u:w/2,h:h/2,v:l/2,c:WRECK_DIAG,s:-WRECK_DIAG});
+      }
+      // Open cargo bay facing the trench. Its aft bulkhead and bent ribs are recognizably parts of a ship.
+      panel(2,0.15,0,51,1.05,67,deep,false);
+      panel(22,8,-5,7.4,17,51,shell,true);
+      panel(19,11,-21,7.6,23,13,deep,true);
+      panel(21,7.4,27,9,16,8,shell,true);
+      panel(18,12,-10,2.5,7.8,13,scrap,false,0.28);
+      panel(17,14,12,3,4.4,10,patch,false,-0.26);
+      panel(10,4,-31,15,9,4,shell,true);
+      panel(9,4.3,31,16,9.6,4.2,shell,true);
+      panel(-9,2.4,-29,13,5,3.6,shell,true);
+      panel(-10,2,30,12,4.1,3.3,patch,true);
+      panel(5,1.5,-19,5,3,4,deep,true);
+      panel(5,2.1,18,5.8,4.2,3.2,deep,true);
+      WRECK_FORT_GUNS.forEach(function(g,i){
+        panel(g[0],g[2]/2,g[1],8,g[2],8,i%2?scrap:shell,true);
+        panel(g[0],g[2]-0.55,g[1]-4.17,5.5,0.42,0.35,lamp,false);
+      });
+      for(var j=-23;j<=23;j+=9){
+        panel(-20,0.76,j,1.2,0.28,4,scrap,false);
+        panel(14,0.79,j,1.1,0.35,4,patch,false);
+      }
+      panel(4,0.86,0,17,0.36,17,scrap,false);
+    }
+    if(wreckFortGroup)wreckFortGroup.visible=on;
+    if(on) Array.prototype.push.apply(wreckSolids,wreckFortShapes);
+    else for(var i=wreckSolids.length-1;i>=0;i--)if(wreckFortShapes.indexOf(wreckSolids[i])>=0)wreckSolids.splice(i,1);
+    return true;
+  }
+  function installWreckStronghold(ground) {
+    for(var i=0;i<WRECK_FORT_GUNS.length;i++){
+      var spot=WRECK_FORT_GUNS[i], pt=wreckPoint(WRECK_FORT_FRAME,spot[0],spot[1]), g=ground[i];
+      setGround(g,pt[0],pt[1]);
+      g.group.position.y+=spot[2];g.pos.y+=spot[2];
+    }
+    var p=wreckPoint(WRECK_FORT_FRAME,2,0);
+    showIceCore({x:p[0],z:p[1],half:25,wallT:5,salvage:true},ground.slice(0,WRECK_FORT_GUNS.length));
+    return WRECK_FORT_GUNS.length;
+  }
   function makeWreckSkyline() {
     var root=new THREE.Group(), ring=new THREE.Group();
     root.position.set(525,0,-449);
@@ -2462,7 +2527,7 @@
     noteEl.style.display = 'block';
   }
   function respawn(practiceRound) {
-    samPractice = practiceRound === 1 || practiceRound === 6 || practiceRound === 11 || practiceRound === 16;
+    samPractice = practiceRound === 1 || practiceRound === 6 || practiceRound === 11 || practiceRound === 16 || practiceRound === 18;
     dead = false; deadT = 0; score = 0; tally = 0; chain = 0; paintScore();
     turretsDownTold = false;
     if (!samPractice) resetUpgrades();
@@ -2471,7 +2536,12 @@
     picking = false; pickEl.style.display = 'none';
     if (samPractice && practiceRound===16) shipPos.set(89, 29, 89);
     else shipPos.set(46, PAD_H + 30, 46);
-    yaw = Math.atan2(shipPos.x, shipPos.z); pitch = 0; bank = 0; speed = 24;
+    yaw = Math.atan2(shipPos.x, shipPos.z);
+    if(samPractice && practiceRound===18){
+      var start=wreckPoint(WRECK_FRAME,12,-119), port=wreckPoint(WRECK_FORT_FRAME,0,0);
+      shipPos.set(start[0],29,start[1]);yaw=Math.atan2(start[0]-port[0],start[1]-port[1]);
+    }
+    pitch = 0; bank = 0; speed = 24;
     basis();
     camera.position.copy(shipPos).addScaledVector(fwdV, -9.5).addScaledVector(upV, 2.6);
     camera.rotation.set(pitch, yaw, 0);
@@ -2479,7 +2549,7 @@
     crossEl.style.display = 'block';
     noteEl.style.display = 'none';
     startRound(samPractice ? practiceRound : 1);
-    if (samPractice) banner('Practice · ' + CH_NAMES[arena] + ' · Round ' + round, 4);
+    if (samPractice) banner(practiceRound===18 ? 'Practice · Salvage Stronghold · Round 18' : 'Practice · ' + CH_NAMES[arena] + ' · Round ' + round, 4);
     else banner('Round 1', 2.5);
     sfx('round');
     showHull();
@@ -2659,7 +2729,7 @@
       var a = Math.random() * 6.283, r = 50 + Math.random() * (SPAWN * SCALE - 50);
       x = Math.cos(a) * r; z = Math.sin(a) * r; h = height(x, z);
       if (h < 2.5) continue;
-      if (arena===3) { gTmp.set(x,h+2,z); if(wreckBlocked(gTmp,gTmp,3) || wreckFuelAt(x,h+2,z))continue; }
+      if (arena===3) { gTmp.set(x,h+2,z); if(wreckBlocked(gTmp,gTmp,3) || wreckFuelAt(x,h+2,z) || wreckFortActive && Math.abs((x-z)*WRECK_DIAG-WRECK_FORT_U)<28 && Math.abs((x+z)*WRECK_DIAG-WRECK_FORT_V)<36)continue; }
       if (Math.abs(height(x + 3, z) - h) > 2.2 || Math.abs(height(x, z + 3) - h) > 2.2) continue;
       if (fx === null) { fx = x; fz = z; } // the first place that is rock and level, should nothing be clear of the others
       var clear = true;
@@ -2823,7 +2893,7 @@
   var CH_BOSS = ['dread', 'wall', 'walker'], CH_NAMES = ['The Dusk Hills', 'The Ice Field', 'The Lava Field', 'The Wreck Field'];
   var chOrder = [], chapterHold = null; // chapterHold: one arena for every chapter, for the suites
   function chapterOf(n) { return Math.floor((n - 1) / 5); }
-  function arenaForRound(n, campaignArena, held) { return n === 16 && !held ? 3 : campaignArena; }
+  function arenaForRound(n, campaignArena, held) { return n >= 16 && n <= 18 && !held ? 3 : campaignArena; }
   function chapterArena(c) {
     if (chapterHold !== null) return chapterHold;
     while (chOrder.length <= c) chOrder.push(0, 1, 2); // campaign order: Dusk, Ice, Lava
@@ -3464,13 +3534,17 @@
     hull = Math.min(maxHull(), hull + n * up.salvage); showHull();
   }
   function nextRound() {
+    if(activeRoundPlan.endWreckPreview){
+      banner('Wreck Field playtest complete · Sam menu to replay',8);
+      return;
+    }
     startRound(activeRoundPlan.next);
     roundBanner();
   }
   function roundBanner() {
     var b = isBossRound(round);
     var wn = wxName(), ch = round % 5 === 1 ? 'Chapter ' + (chapterOf(round) + 1) + ' \u00b7 ' + CH_NAMES[arena] + ' \u2014 ' : ''; // a new chapter names its place
-    banner(ch + 'Round ' + round + (wn ? ' \u00b7 ' + wn : '') + (!b ? ((round === 6 || round === 11) && iceCore && iceCore.alive ? ' · Take down the guns to expose the core' : '') : wallOn ? ' \u2014 The Ice Wall. Break its cracks to bring it down.' : walkF && walkF.gone <= 0 ? ' \u2014 The Walker. Shoot out its knees to bring it down.' : ' \u2014 Dreadnought. Destroy the shield generator at its core.'), b || ch ? 5 : 2.5);
+    banner(ch + 'Round ' + round + (wn ? ' \u00b7 ' + wn : '') + (!b ? (iceCore && iceCore.alive && (round === 6 || round === 11 || iceCore.salvage) ? (iceCore.salvage ? ' · Salvage Stronghold · Take down the guns to expose the core' : ' · Take down the guns to expose the core') : '') : wallOn ? ' \u2014 The Ice Wall. Break its cracks to bring it down.' : walkF && walkF.gone <= 0 ? ' \u2014 The Walker. Shoot out its knees to bring it down.' : ' \u2014 Dreadnought. Destroy the shield generator at its core.'), b || ch ? 5 : 2.5);
     sfx(b ? 'boss' : 'round');
   }
   function offerUpgrades() {
@@ -3658,6 +3732,7 @@
   // First visit to each tuned arena; later laps keep stock scaling.
   var DUSK_OPENING_MIX = [[1, 5, 5], [1, 8, 7], [2, 8, 8], [2, 10, 10]];
   var ICE_OPENING_MIX = [[2, 10, 13], [2, 12, 15], [3, 13, 17], [3, 14, 19]];
+  var WRECK_OPENING_MIX = [[5,24,29],[5,25,31],[5,26,32]];
   var LAVA_OPENING_MIX = [[3, 16, 20], [4, 17, 23], [4, 19, 26], [5, 21, 28]];
   function iceBatteryCount(budget, index, camps) {
     if (!camps) return 0;
@@ -3666,9 +3741,9 @@
   function campaignRoundPlan(n, where, forcedBoss, otherArenaHeld) {
     var boss = isBossRound(n);
     var iceOpening = where === 1 && !otherArenaHeld && n >= 6 && n <= 9;
-    var wreckTrial = where === 3 && !otherArenaHeld && n === 16;
+    var wreckTrial = where === 3 && !otherArenaHeld && n >= 16 && n <= 18;
     var lavaOpening = where === 2 && !otherArenaHeld && n >= 11 && n <= 14;
-    var mix = wreckTrial ? [5, 24, 29] : iceOpening ? ICE_OPENING_MIX[n - 6] : lavaOpening ? LAVA_OPENING_MIX[n - 11] : where === 0 && !otherArenaHeld && n >= 1 && n <= 4 ? DUSK_OPENING_MIX[n - 1] : null;
+    var mix = wreckTrial ? WRECK_OPENING_MIX[n - 16] : iceOpening ? ICE_OPENING_MIX[n - 6] : lavaOpening ? LAVA_OPENING_MIX[n - 11] : where === 0 && !otherArenaHeld && n >= 1 && n <= 4 ? DUSK_OPENING_MIX[n - 1] : null;
     return {
       boss: boss,
       bossKind: boss ? forcedBoss || CH_BOSS[where] : null,
@@ -3677,6 +3752,8 @@
       ground: boss ? 0 : mix ? mix[2] : 5 * n,
       iceOpening: iceOpening,
       wreckTrial: wreckTrial,
+      wreckStronghold: wreckTrial && n===18,
+      endWreckPreview: wreckTrial && n===18,
       isCleared: function () { return remaining() === 0; },
       next: n + 1
     };
@@ -3690,6 +3767,7 @@
     var plan = activeRoundPlan = campaignRoundPlan(n, where, bossForce, arenaHold && arena !== where);
     var boss = plan.boss, kind = plan.bossKind;
     if (boss) { bossForce = null; if (CH_BOSS.indexOf(kind) !== where) { where = CH_BOSS.indexOf(kind); chapterForce(c, where); } }
+    var fortChanged=showWreckStronghold(plan.wreckStronghold && where===3 && !arenaHold);
     endWall(); wkTowersOff();
     if (walker && walker.on && !arenaHold) walkerOn(false);
     if (!arenaHold) {
@@ -3697,7 +3775,7 @@
       // the ice stands whole again whenever it comes back, whatever fell the last time
       var mend = where === 1 && wallDown.some(function (d) { return d > 0; });
       if (mend) wallDown = [0, 0, 0, 0];
-      if (where !== arena) setArena(where); else if (grew || mend) { buildTerrain(); placeVolcano(); }
+      if (where !== arena) setArena(where); else if (grew || mend || fortChanged) { buildTerrain(); placeVolcano(); }
     }
     if (arena === 2) ensureWalker(); // the volcano's bombs live with the walker, and fall in the lava chapter's ordinary rounds too
     tod = todOf(n); applyLook(); // the time of day moves on a step each round
@@ -3741,6 +3819,7 @@
         for (var q = -1; q <= 1 && inYard < plan.ground; q += 2) { setGround(ground[inYard], is.x + q * is.r * 0.35, is.z); inYard++; }
       });
     }
+    if(wreckFortActive && arena===3)inYard=installWreckStronghold(ground);
     for (i = inYard; i < plan.ground; i++) placeGround(ground[i]);
     // the region's own: the last few of those just put down in the open become lancers on the ice, crawlers in the hills
     var own = arena >= 2 ? 0 : Math.min(plan.iceOpening && arena === 1 ? 1 : regionCount(n), plan.ground - inYard); // a boss round has no ordinary ground units, so none to turn
@@ -3946,7 +4025,7 @@
       link.gun = g; link.mesh.position.copy(from).addScaledVector(delta, 0.5);
       link.mesh.scale.set(1, delta.length(), 1);
       link.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize());
-      link.mesh.material.color.set(0x68fff3); link.mesh.visible = true;
+      link.mesh.material.color.set(o.salvage ? 0xffba64 : 0x68fff3); link.mesh.visible = true;
     });
   }
   function dimIcePower(g) {
@@ -3987,8 +4066,9 @@
     var floor = height(o.x, o.z);
     iceCore.group.position.set(o.x, floor, o.z);
     iceCore.pos.set(o.x, floor + 10, o.z);
-    iceCore.guns = guns; iceCore.base = o; iceCore.hp = ICE_CORE_HP; iceCore.alive = true;
-    iceCore.mat.color.set(0x68fff3); iceCore.group.visible = true;
+    iceCore.guns = guns; iceCore.base = o; iceCore.salvage=!!o.salvage;
+    iceCore.maxHp=iceCore.salvage ? 280 : ICE_CORE_HP;iceCore.hp=iceCore.maxHp; iceCore.alive = true;
+    iceCore.mat.color.set(iceCore.salvage ? 0xffba64 : 0x68fff3); iceCore.group.visible = true;
     iceCore.healDelay = 0; iceCore.mode = 0; iceCore.timer = 4; iceCore.meter = -1;
     wireIceOutpost(o, guns, floor);
   }
@@ -4030,7 +4110,7 @@
       return;
     }
     var d = c.pos.distanceTo(shipPos), guns = iceCoreGunCount(c);
-    iceCoreRepair(c, dt, guns);
+    if(!c.salvage)iceCoreRepair(c, dt, guns);
     c.ring.visible = d < 210;
     if (c.ring.visible) {
       c.ring.position.copy(c.pos); c.ring.position.y += 9;
@@ -4038,6 +4118,7 @@
       var m = Math.ceil(c.hp/c.maxHp*c.segs.length);
       if (m !== c.meter) { c.meter = m; paintRing(c); }
     }
+    if(c.salvage){c.beam.visible=false;return;}
     c.timer -= dt;
     if (c.mode === 0) {
       if (c.timer > 0 || d > 185 || d < 6) return;
@@ -4067,7 +4148,7 @@
     if (!iceCore || !iceCore.alive) return false;
     iceCore.healDelay = 2.25;
     iceCore.hp -= dmg * (iceCoreGunCount(iceCore) ? 1 : 2);
-    if (iceCore.hp > 0) { iceCore.mat.color.set(iceCore.hp <= ICE_CORE_HP / 2 ? 0xff995c : 0xbafbf3); boom(at, false); return true; }
+    if (iceCore.hp > 0) { iceCore.mat.color.set(iceCore.hp <= iceCore.maxHp / 2 ? 0xff995c : iceCore.salvage ? 0xffba64 : 0xbafbf3); boom(at, false); return true; }
     var guns = iceCore.guns.slice(), pos = iceCore.pos;
     hideIceCore();
     dimIcePower(null);
@@ -5502,7 +5583,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-wreck-graveyard-7', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-wreck-salvage-8', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
