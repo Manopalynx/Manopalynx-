@@ -254,9 +254,9 @@ assert.ok(evaluate(`
 
 assert.equal(evaluate('WRECK_DEBRIS.length'),18);
 assert.ok(evaluate('wreckGround(-159,145)+8<wreckGround(-98,145)'),'the off-axis basin changes the terrain silhouette');
-const object = class { constructor(){this.position={set() {}};this.rotation={set() {}};this.scale={set() {}};this.children=[];} add(m){this.children.push(m);} };
-Object.assign(context,{THREE:{Group:object,Mesh:object,MeshStandardMaterial:object,MeshBasicMaterial:object,BoxGeometry:object,CylinderGeometry:object,CircleGeometry:object,RingGeometry:object},scene:new object()});
-evaluate('var wreckProps,wreckSolids=[];'+fn('showWreckProps')+fn('wreckBlocked')+fn('wreckCoverClear')+'showWreckProps(true);');
+const object = class { constructor(){this.position={set() {},copy(){return this},addScaledVector(){return this}};this.quaternion={setFromUnitVectors(){}};this.rotation={set() {}};this.scale={set() {}};this.children=[];} add(m){this.children.push(m);} };
+Object.assign(context,{THREE:{Group:object,Mesh:object,MeshStandardMaterial:object,MeshBasicMaterial:object,BoxGeometry:object,CylinderGeometry:object,CircleGeometry:object,RingGeometry:object,LatheGeometry:object,Vector2:object,Vector3:object},scene:new object()});
+evaluate('var wreckProps,wreckSolids=[];'+fn('showWreckProps')+fn('wreckSolidHit')+fn('wreckBlocked')+fn('wreckCoverClear')+fn('wreckLiftFlight')+'showWreckProps(true);');
 assert.ok(evaluate('wreckProps.visible && wreckSolids.length>35'));
 assert.ok(evaluate('!wreckBlocked({x:89,y:29,z:89},{x:-56,y:29,z:-56},2)'),'straight approach and full hangar exit pass a ship-sized sweep');
 assert.ok(evaluate('wreckBlocked({x:-25,y:26,z:25},{x:28,y:26,z:-28},0)'),'port hull blocks a pursuer looking across the corridor');
@@ -326,3 +326,28 @@ assert.ok(evaluate(`
   once && clears && damageCount===1
 `),'actual fuel hazard warns, has a cooldown, clears on climb, and never affects other maps');
 console.log('PASS: fuel damage cooldown, climb clearance, and arena isolation');
+
+evaluate(`function wreckVec(u,y,v){var p=wreckPoint(WRECK_FRAME,u,v);return {x:p[0],y:y,z:p[1]};}`);
+assert.ok(evaluate(`
+  var from=wreckVec(18,26,30), intended=wreckVec(25,26,30), x=intended.x,z=intended.z;
+  wreckLiftFlight(from,intended) && intended.y>43 && intended.x===x && intended.z===z &&
+    !wreckBlocked(intended,intended,1.75)
+`),'a side-wall encounter lifts through any overlapping pieces instead of undoing movement');
+assert.ok(evaluate(`
+  var a=wreckVec(0,29,120), b=wreckVec(0,29,-76), x=b.x,z=b.z;
+  !wreckLiftFlight(a,b) && b.y===29 && b.x===x && b.z===z
+`),'flying through the mouth at normal height leaves the ship untouched');
+assert.ok(evaluate(`
+  var a=wreckVec(0,46,34), b=wreckVec(0,53,32), x=b.x,z=b.z;
+  !wreckLiftFlight(a,b) && b.y<50 && b.y>45 && b.x===x && b.z===z &&
+   !wreckBlocked(b,b,1.75)
+`),'pitching up while inside slides below the roof without stopping');
+assert.ok(evaluate(`
+  var a=wreckVec(0,52,41), b=wreckVec(0,52,33);
+  wreckLiftFlight(a,b) && b.y>57 && !wreckBlocked(b,b,1.75)
+`),'an external approach into the leading beam lifts onto the roof');
+assert.ok(evaluate(`
+  var a=wreckVec(28,25,31),b=wreckVec(28,25,30);
+  wreckLiftFlight(a,b) && !wreckBlocked(b,b,1.75)
+`),'a ship already overlapping a hull piece can escape');
+console.log('PASS: side lift, stacked cover, clear hangar, ceiling slide and recovery without horizontal rollback');
