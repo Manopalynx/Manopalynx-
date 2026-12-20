@@ -23,8 +23,13 @@ function evaluate(code) { return runInContext(code, context); }
 evaluate(['var activeRoundPlan = null;', 'function remaining() { return count; }',
   ...['DUSK_OPENING_MIX','ICE_OPENING_MIX','LAVA_OPENING_MIX'].map(name=>html.match(new RegExp('^  var '+name+' = .*;$','m'))[0]),
   'function startRound(n) { moves.push(n); }', 'function isBossRound(n) { return n % 5 === 0; }',
-  ...['campaignRoundPlan', 'checkRound', 'nextRound', 'choose'].map(fn)].join('\n'));
+  ...['campaignRoundPlan', 'arenaForRound', 'checkRound', 'nextRound', 'choose'].map(fn)].join('\n'));
 
+assert.equal(evaluate('arenaForRound(16, 0, false)'),3);
+assert.equal(evaluate('arenaForRound(16, 1, true)'),1);
+assert.equal(evaluate('arenaForRound(17, 0, false)'),0);
+const trial=evaluate('campaignRoundPlan(16,3,null)');
+assert.deepEqual([trial.ships,trial.drones,trial.ground,trial.boss,trial.next,trial.wreckTrial],[5,24,29,false,17,true]);
 const opening = [[1, 5, 5], [1, 8, 7], [2, 8, 8], [2, 10, 10]];
 const ice = [[2,10,13],[2,12,15],[3,13,17],[3,14,19]];
 const lava = [[3,16,20],[4,17,23],[4,19,26],[5,21,28]];
@@ -142,16 +147,16 @@ evaluate('updateIceStronghold(0.1); updateIceStronghold(1); updateIceStronghold(
 assert.equal(context.damageTaken,21,'staying on the line hits once per shot');
 console.log('PASS: exposure, healing, required core and dodgeable lance');
 
-assert.deepEqual(Array.from(html.matchAll(/data-map-round="(\d+)">([^<]+)/g),m=>[+m[1],m[2]]),[[1,'Dusk Hills'],[6,'Ice Field'],[11,'Lava Field']]);
+assert.deepEqual(Array.from(html.matchAll(/data-map-round="(\d+)">([^<]+)/g),m=>[+m[1],m[2]]),[[1,'Dusk Hills'],[6,'Ice Field'],[11,'Lava Field'],[16,'Wreck Field']]);
 Object.assign(context, {shownHull:0, score:0, tally:0, chain:0, bestScore:77, best:5, picking:true,
   turretsDownTold:true, dead:true, deadT:2, sinceHit:0, chOrder:[2], chapterHold:2, arenaHold:true, bossForce:'dread',
   shipPos:{set(){}}, fwdV:{},upV:{},yaw:0,pitch:0,bank:0,speed:0,basis(){},
   camera:{position:{copy(){return this},addScaledVector(){return this}},rotation:{set(){}}},
-  player:{visible:false}, crossEl:{style:{}}, noteEl:{style:{}}, CH_NAMES:['Dusk Hills','Ice Field','Lava Field'],
+  player:{visible:false}, crossEl:{style:{}}, noteEl:{style:{}}, CH_NAMES:['Dusk Hills','Ice Field','Lava Field','Wreck Field'],
   maxHull:()=>100,maxShield:()=>25,PAD_H:6,up:{rapid:2},paintScore(){},resetUpgrades(){context.up.rapid=0}
 });
-evaluate(['var arena = 0;', 'function startRound(n) { moves.push(n); round=n; arena=chapterArena(Math.floor((n-1)/5)); roundLive=true; activeRoundPlan=campaignRoundPlan(round,arena,null); }', fn('respawn'),fn('bankScore')].join('\n'));
-for(const [n,where] of [[1,0],[6,1],[11,2]]) {
+evaluate(['var arena = 0;', 'function startRound(n) { moves.push(n); round=n; arena=arenaForRound(n,chapterArena(Math.floor((n-1)/5)),false); roundLive=true; activeRoundPlan=campaignRoundPlan(round,arena,null); }', fn('respawn'),fn('bankScore')].join('\n'));
+for(const [n,where] of [[1,0],[6,1],[11,2],[16,3]]) {
   evaluate('respawn('+n+');');
   assert.equal(context.round,n);
   assert.equal(context.arena,where);
@@ -166,7 +171,7 @@ evaluate('respawn();');
 assert.equal(context.round,1);
 assert.equal(context.samPractice,false);
 assert.equal(context.up.rapid,0);
-console.log('PASS: three Sam map entries, arena starts, retained upgrades, score isolation, campaign restart');
+console.log('PASS: four Sam map entries, arena starts, retained upgrades, score isolation, campaign restart');
 
 evaluate([fn('iceBatteryPads'),fn('markOpenBatteries'),fn('basesHeight'),fn('smooth'),fn('scaleOf')].join('\n'));
 const layout = facing => ({bases:[{guns:8,wallH:16},{x:0,z:0,guns:3,half:12,wallT:3,wallH:11,gate:7,floor:4,gx:facing,gz:0},{guns:3,half:12,wallT:3,wallH:11,gx:0,gz:-1}]});
@@ -219,3 +224,23 @@ assert.ok(evaluate(`
   })
 `),'each Lava wall mount can be hit from outside the yard');
 console.log('PASS: Lava core scope, core and gun sightlines, small batteries and later large fort preserved');
+
+Object.assign(context,{fbm:()=>0.5});
+evaluate([html.match(/^  var WRECKS = .*;$/m)[0],fn('wreckPoint'),fn('heightWreck'),fn('scavengerPose')].join('\n'));
+assert.ok(evaluate('heightWreck(-115,65)-heightWreck(-115,105)>25'));
+assert.ok(evaluate(`
+  WRECKS.slice(0,3).every(function(w){
+    var up=0,down=0;
+    for(var i=0;i<120;i++){var p=scavengerPose(w,i*Math.PI/60);if(p[1]-heightWreck(p[0],p[2])<9)return false;if(p[3])up++;else down++;}
+    return up>0 && down>0;
+  })
+`),'scavenger route clears terrain and has both attack and cover windows');
+assert.ok(evaluate(`
+  WRECKS.slice(0,3).every(function(w,i,ww){
+    return ww.slice(i+1).every(function(v){
+      for(var a=0;a<32;a++)for(var b=0;b<32;b++){var p=scavengerPose(w,a*Math.PI/16),q=scavengerPose(v,b*Math.PI/16);if(Math.hypot(p[0]-q[0],p[2]-q[2])<50)return false;}
+      return true;
+    });
+  })
+`),'the three specialist routes cannot bunch together');
+console.log('PASS: one Wreck Field round, terrain-following cover routes and separate scavengers');
