@@ -874,11 +874,51 @@
     brace(-40,9,0,180,19,41,face,0);
     return root;
   }
+  // Three static silhouettes balance the ring without adding targets or stealing the skyline.
+  function makeWreckHorizon() {
+    var sky=new THREE.Group();
+    var charcoal=new THREE.MeshBasicMaterial({color:0x30343a,fog:false});
+    var hull=new THREE.MeshBasicMaterial({color:0x484a4d,fog:false});
+    var edge=new THREE.MeshBasicMaterial({color:0x675d50,fog:false});
+    var ember=new THREE.MeshBasicMaterial({color:0xa88059,fog:false});
+    function sector(x,z){
+      var g=new THREE.Group();g.position.set(x,0,z);
+      g.rotation.y=Math.atan2(-x,-z);sky.add(g);return g;
+    }
+    function block(g,x,y,z,w,h,d,mat,roll){
+      var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+      m.position.set(x,y,z);m.rotation.z=roll||0;g.add(m);
+    }
+    function profile(g,points,depth,mat){
+      var outline=new THREE.Shape();outline.moveTo(points[0][0],points[0][1]);
+      for(var i=1;i<points.length;i++)outline.lineTo(points[i][0],points[i][1]);
+      outline.closePath();
+      g.add(new THREE.Mesh(new THREE.ExtrudeGeometry(outline,{depth:depth,bevelEnabled:false,steps:1}),mat));
+    }
+    // Split carrier: prow reared up, ragged break, a low stern with three visible engine housings.
+    var carrier=sector(-522,506);
+    profile(carrier,[[-164,-7],[-169,16],[-133,40],[-99,50],[-89,66],[-51,83],[-29,79],[-7,106],[10,100],[32,126],[54,113],[34,78],[17,58],[21,42],[-28,24],[-68,5]],19,hull);
+    profile(carrier,[[49,11],[39,35],[53,56],[68,50],[78,54],[99,43],[118,47],[150,35],[169,16],[156,-5],[105,-11]],16,charcoal);
+    block(carrier,-92,50,17,62,7,5,edge,0.24);block(carrier,-38,72,18,46,5,4,edge,0.48);
+    block(carrier,-86,64,12,30,25,14,charcoal,0.30);block(carrier,-91,75,22,17,3,1,edge,0.30);
+    for(var i=0;i<3;i++)block(carrier,111+i*14,24-i*2,18,10,5,7,edge,-0.16);
+    block(carrier,-65,59,22,4,2,2,ember,0.30);
+    var yard=sector(-663,238);
+    block(yard,-41,36,0,16,91,24,charcoal,-0.24);block(yard,45,29,0,14,82,21,hull,0.29);
+    block(yard,-38,76,5,61,12,22,hull,-0.25);block(yard,47,63,5,49,10,21,edge,-0.19);
+    block(yard,-12,15,7,68,11,19,charcoal,0.44);block(yard,-52,68,18,3,3,1,ember,0);
+    var fragments=sector(-278,660);
+    profile(fragments,[[-106,-10],[-105,17],[-72,30],[-59,28],[-45,44],[-33,33],[-12,36],[-5,21],[3,17],[-8,-7]],11,hull);
+    profile(fragments,[[19,-7],[27,23],[31,54],[43,63],[49,49],[56,50],[65,26],[104,14],[118,2],[106,-6]],17,charcoal);
+    block(fragments,-66,10,14,52,7,8,edge,0.25);block(fragments,46,38,18,12,5,3,edge,-0.27);
+    return sky;
+  }
   function showWreckProps(on) {
     if (!on) { if (wreckProps) wreckProps.visible=false; return; }
     if (!wreckProps) {
       wreckProps=new THREE.Group(); scene.add(wreckProps);
       wreckProps.add(makeWreckSkyline());
+      wreckProps.add(makeWreckHorizon());
       var steel=new THREE.MeshStandardMaterial({color:0x647879,metalness:0.22,roughness:0.8});
       var ivory=new THREE.MeshStandardMaterial({color:0xa6957c,metalness:0.11,roughness:0.79});
       var dark=new THREE.MeshStandardMaterial({color:0x2a3339,roughness:0.79});
@@ -5461,7 +5501,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-wreck-skyline-5', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-wreck-graveyard-6', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
