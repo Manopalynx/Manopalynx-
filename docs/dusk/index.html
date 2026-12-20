@@ -834,10 +834,51 @@
     }
     return true;
   }
+  // The smashed orbital collar is a skyline landmark, outside the playable rim.
+  function makeWreckSkyline() {
+    var root=new THREE.Group(), ring=new THREE.Group();
+    root.position.set(525,0,-449);
+    root.rotation.y=Math.atan2(-525,449);
+    root.add(ring);
+    ring.rotation.z=-0.21;
+    var face=new THREE.MeshBasicMaterial({color:0x393b40,side:THREE.DoubleSide,fog:false});
+    var edge=new THREE.MeshBasicMaterial({color:0x62584e,side:THREE.DoubleSide,fog:false});
+    var deep=new THREE.MeshBasicMaterial({color:0x2a2d33,side:THREE.DoubleSide,fog:false});
+    var weak=new THREE.MeshBasicMaterial({color:0xa67b51,fog:false});
+    var start=0.96, arc=4.83, cy=110;
+    function rail(r0,r1,z,mat) {
+      var m=new THREE.Mesh(new THREE.RingGeometry(r0,r1,36,1,start,arc),mat);
+      m.position.set(0,cy,z);ring.add(m);
+    }
+    function brace(x,y,z,w,h,d,mat,angle){
+      var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+      m.position.set(x,y,z);m.rotation.z=angle||0;ring.add(m);
+    }
+    rail(107,125,5,deep);
+    rail(115,128,8,face);
+    rail(115,118,8.25,edge);
+    rail(98,103,8.4,edge);
+    for(var i=0;i<19;i++){
+      var t=start+(i+0.14)*arc/19, c=Math.cos(t),s=Math.sin(t);
+      brace(110*c,cy+110*s,9.4,17,3.5,4.8,face,t);
+      if(i%4===1)brace(124*c,cy+124*s,11,7,3,0.8,weak,t);
+    }
+    // Each exposed end has a torn cross-section rather than fading out into the sky.
+    for(var i=0;i<2;i++){
+      var t=start+(i?arc:0),c=Math.cos(t),s=Math.sin(t);
+      brace(111*c,cy+111*s,8,34,8,18,face,t);
+      brace(124*c,cy+124*s,3,20,4,5,edge,t-0.3);
+    }
+    brace(-104,35,0,43,99,33,deep,-0.34);
+    brace(78,19,0,39,83,33,deep,0.41);
+    brace(-40,9,0,180,19,41,face,0);
+    return root;
+  }
   function showWreckProps(on) {
     if (!on) { if (wreckProps) wreckProps.visible=false; return; }
     if (!wreckProps) {
       wreckProps=new THREE.Group(); scene.add(wreckProps);
+      wreckProps.add(makeWreckSkyline());
       var steel=new THREE.MeshStandardMaterial({color:0x647879,metalness:0.22,roughness:0.8});
       var ivory=new THREE.MeshStandardMaterial({color:0xa6957c,metalness:0.11,roughness:0.79});
       var dark=new THREE.MeshStandardMaterial({color:0x2a3339,roughness:0.79});
@@ -892,9 +933,12 @@
       }
       box(hangar,0,51.8,13,57.4,2.4,31,steel,true,true);
       box(hangar,0,51,5,41,0.4,0.8,lamp,false);
-      box(hangar,0,4.7,9,38,1.1,64,dark,false);
-      for(var zMark=-46;zMark<46;zMark+=11)for(var mark=-1;mark<=1;mark+=2)
-        box(hangar,mark*13,5.38,zMark,0.7,0.15,5,rust,false);
+      // The whole landing stripe is painted on the deck, never directly onto the sand.
+      var deckTop=5.33, deckSize=124, deckWide=46;
+      box(hangar,0,deckTop-0.30,0,deckWide,0.60,deckSize,dark,false);
+      for(var seam=-48;seam<=48;seam+=16)box(hangar,0,deckTop+0.025,seam,deckWide-0.9,0.035,0.32,steel,false);
+      for(var zMark=-56;zMark<=56;zMark+=8)for(var mark=-1;mark<=1;mark+=2)
+        box(hangar,mark*13,deckTop+0.065,zMark,0.76,0.10,4.3,rust,false);
       // Bridge on the port shoulder, and dark engine bells hanging off the severed aft.
       box(hangar,-31,55,-38,18,12,24,dark,true);
       box(hangar,-31,64,-40,23,7,17,ivory,true);
@@ -5417,7 +5461,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-wreck-flight-4', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-wreck-skyline-5', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
