@@ -3779,7 +3779,8 @@
   // First visit to each tuned arena; later laps keep stock scaling.
   var DUSK_OPENING_MIX = [[1, 5, 5], [1, 8, 7], [2, 8, 8], [2, 10, 10]];
   var ICE_OPENING_MIX = [[2, 10, 13], [2, 12, 15], [3, 13, 17], [3, 14, 19]];
-  var WRECK_OPENING_MIX = [[5,24,29],[5,25,31],[5,26,32],[5,28,31]];
+  // Four mounted guns use ground slots. Reserve one more of each round's target budget for the core.
+  var WRECK_OPENING_MIX = [[5,24,28],[5,25,30],[5,26,32],[5,28,30]];
   var WRECK_SWEEP_HULLS = [0,1,2,4,5];
   var LAVA_OPENING_MIX = [[3, 16, 20], [4, 17, 23], [4, 19, 26], [5, 21, 28]];
   function iceBatteryCount(budget, index, camps) {
@@ -3800,8 +3801,8 @@
       ground: boss ? 0 : mix ? mix[2] : 5 * n,
       iceOpening: iceOpening,
       wreckTrial: wreckTrial,
-      wreckStronghold: wreckTrial && n===18,
-      wreckAftermath: wreckTrial && n===19,
+      wreckStronghold: wreckTrial,
+      wreckSweep: wreckTrial && n===19,
       endWreckPreview: wreckTrial && n===19,
       isCleared: function () { return remaining() === 0; },
       next: n + 1
@@ -3816,7 +3817,7 @@
     var plan = activeRoundPlan = campaignRoundPlan(n, where, bossForce, arenaHold && arena !== where);
     var boss = plan.boss, kind = plan.bossKind;
     if (boss) { bossForce = null; if (CH_BOSS.indexOf(kind) !== where) { where = CH_BOSS.indexOf(kind); chapterForce(c, where); } }
-    var fortChanged=showWreckStronghold((plan.wreckStronghold || plan.wreckAftermath) && where===3 && !arenaHold);
+    var fortChanged=showWreckStronghold(plan.wreckStronghold && where===3 && !arenaHold);
     endWall(); wkTowersOff();
     if (walker && walker.on && !arenaHold) walkerOn(false);
     if (!arenaHold) {
@@ -3875,7 +3876,7 @@
     for (i = 0; i < own; i++) { var og = ground[plan.ground - 1 - i]; setKindAt(og, arena === 1 ? 'lance' : 'crawl', og.pos.x, og.pos.z); }
     if (plan.wreckTrial && arena === 3) {
       // Replace ordinary drone slots, not add targets. R19 sends five scavengers to separate cover routes.
-      var scavRuns=plan.wreckAftermath ? WRECK_SWEEP_HULLS : [0,1,2];
+      var scavRuns=plan.wreckSweep ? WRECK_SWEEP_HULLS : [0,1,2];
       for (i=0; i<scavRuns.length; i++) setScavenger(drones[plan.drones-1-i],WRECKS[scavRuns[i]],i);
     }
     emberReset(boss || arena !== 2 ? 0 : n);
@@ -5636,7 +5637,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-wreck-tugs-10', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-wreck-strongholds-11', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
