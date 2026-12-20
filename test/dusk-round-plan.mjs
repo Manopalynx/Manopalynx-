@@ -21,19 +21,28 @@ const context = createContext({
 });
 function evaluate(code) { return runInContext(code, context); }
 evaluate(['var activeRoundPlan = null;', 'function remaining() { return count; }',
-  html.match(/^  var DUSK_OPENING_MIX = .*;$/m)[0],
+  ...['DUSK_OPENING_MIX','ICE_OPENING_MIX'].map(name=>html.match(new RegExp('^  var '+name+' = .*;$','m'))[0]),
   'function startRound(n) { moves.push(n); }', 'function isBossRound(n) { return n % 5 === 0; }',
   ...['campaignRoundPlan', 'checkRound', 'nextRound', 'choose'].map(fn)].join('\n'));
 
 const opening = [[1, 5, 5], [1, 8, 7], [2, 8, 8], [2, 10, 10]];
+const ice = [[2,10,13],[2,12,15],[3,13,17],[3,14,19]];
+evaluate(fn('iceBatteryCount'));
+for (const [i, mix] of ice.entries()) {
+  assert.equal(mix.reduce((a,b)=>a+b), [25,29,33,36][i]);
+  const shots = Array.from({length:3},(_,n)=>evaluate(`iceBatteryCount(${mix[2]-9},${n},3)`));
+  assert.deepEqual(shots, [[2,1,1],[2,2,2],[3,3,2],[3,3,3]][i]);
+  assert.ok(mix[2] - 8 - shots.reduce((a,b)=>a+b) >= 1, 'one Lancer slot stays free');
+}
 for (let arena = 0; arena < 3; arena++) {
   for (let n = 1; n <= 45; n++) {
     const plan = evaluate('campaignRoundPlan(' + n + ', ' + arena + ', null)');
     const boss = n % 5 === 0;
     assert.deepEqual([plan.boss, plan.ships, plan.drones, plan.ground, plan.next, plan.bossKind],
-      [boss, ...(boss ? [0, 0, 0] : arena === 0 && n <= 4 ? opening[n - 1] : [n, 5 * n, 5 * n]), n + 1, boss ? context.CH_BOSS[arena] : null]);
+      [boss, ...(boss ? [0, 0, 0] : arena === 0 && n <= 4 ? opening[n - 1] : arena === 1 && n >= 6 && n <= 9 ? ice[n - 6] : [n, 5 * n, 5 * n]), n + 1, boss ? context.CH_BOSS[arena] : null]);
   }
 }
+assert.equal(evaluate('campaignRoundPlan(6, 1, null, true).iceOpening'), false);
 const held = evaluate('campaignRoundPlan(4, 0, null, true)');
 assert.deepEqual([held.ships, held.drones, held.ground], [4, 20, 20], 'held non-Dusk arena keeps its stock counts');
 assert.equal(evaluate("campaignRoundPlan(5, 0, 'walker').bossKind"), 'walker');
@@ -154,14 +163,15 @@ assert.equal(context.samPractice,false);
 assert.equal(context.up.rapid,0);
 console.log('PASS: three Sam map entries, arena starts, retained upgrades, score isolation, campaign restart');
 
-evaluate([fn('iceBatteryPads'),fn('markIceTrialBattery'),fn('basesHeight'),fn('smooth'),fn('scaleOf')].join('\n'));
-const layout = facing => ({bases:[{guns:8,wallH:16},{x:0,z:0,guns:3,half:12,wallT:3,wallH:11,gate:7,floor:4,gx:facing,gz:0},{guns:3,wallH:11}]});
+evaluate([fn('iceBatteryPads'),fn('markIceBatteries'),fn('basesHeight'),fn('smooth'),fn('scaleOf')].join('\n'));
+const layout = facing => ({bases:[{guns:8,wallH:16},{x:0,z:0,guns:3,half:12,wallT:3,wallH:11,gate:7,floor:4,gx:facing,gz:0},{guns:3,half:12,wallT:3,wallH:11,gx:0,gz:-1}]});
 const early=layout(1),later=layout(-1);
 Object.assign(context,{early,later});
-evaluate('markIceTrialBattery(early,1.5); markIceTrialBattery(later,scaleOf(2));');
+evaluate('markIceBatteries(early); markIceBatteries(later);');
 assert.equal(early.bases[0].wallH,16);
-assert.equal(early.bases[2].wallH,11);
-assert.ok(later.bases.every(b=>!b.openPads));
+assert.equal(early.bases[2].wallH,3);
+assert.ok(later.bases.slice(1).every(b=>b.openPads.length===3 && b.wallH===3));
+assert.equal(later.bases[0].openPads,undefined);
 assert.equal(early.bases[1].wallH,3);
 assert.deepEqual(Array.from(early.bases[1].openPads,p=>Array.from(p)),[[13.5,-9],[13.5,9],[-13.5,9]]);
 assert.equal(evaluate('basesHeight([early.bases[1]],13.5,9,4)'),9.5,'gun mount is raised with its terrain');
@@ -178,4 +188,4 @@ assert.ok(evaluate(`
   })
 `),'each gun has a clear outside shot line at modest height');
 assert.deepEqual(Array.from(evaluate('iceBatteryPads({half:12,wallT:3,gx:0,gz:-1})'),p=>Array.from(p)),[[-9,-13.5],[9,-13.5],[9,13.5]]);
-console.log('PASS: one Ice battery, three raised guns with open approach, large outpost unchanged');
+console.log('PASS: open small Ice batteries, raised guns, large outpost unchanged');
