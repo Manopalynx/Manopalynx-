@@ -56,3 +56,36 @@ evaluate('activeRoundPlan.isCleared = () => true; count = 7; checkRound(); nextR
 assert.equal(context.roundLive, false, 'another objective can end a round with enemies left');
 assert.deepEqual(context.moves, [6, 99]);
 console.log('PASS: 135 wave plans, boss overrides, clear timing, reward idempotence, alternate objective and destination');
+
+evaluate([fn('iceTurretSpots'), fn('isIceTrialOutpost')].join('\n'));
+const spots = evaluate('iceTurretSpots({half:26.25,wallT:5})');
+assert.equal(spots.length,8);
+assert.ok(spots.every(([x,z])=>Math.max(Math.abs(x),Math.abs(z))===28.75));
+for(let n=1;n<=16;n++) for(let where=0;where<3;where++)
+  assert.equal(evaluate('isIceTrialOutpost('+n+','+where+',{guns:8})'),where===1&&n>=6&&n<=9);
+assert.equal(evaluate('isIceTrialOutpost(6,1,{guns:3})'),false);
+
+Object.assign(context,{chOrder:[],chapterHold:null, iceCore:null, wallOn:false, kills:0, points:0, loot:0, blasts:0, ground:[], height: (x,z)=>Math.abs(x)>26&&Math.abs(x)<31?16:0, wkTowerGun:()=>false,
+  paintRing(){}, chainBlast(){}, boom(){}, updateReadout(){}, salvage(n){context.loot+=n}, addScore(){context.points++}});
+evaluate(['function checkRound() { count=ground.filter(g=>g.alive).length; }', ...['chapterArena','iceTurretSpots','isIceTrialOutpost','iceCoreLineClear','hideIceCore','hitIceCore','hitGround'].map(fn)].join('\n'));
+assert.deepEqual(Array.from(evaluate('[0,1,2,3,4,5].map(chapterArena)')),[0,1,2,0,1,2]);
+assert.equal(evaluate('iceCoreLineClear({x:35,y:10,z:0},{x:0,y:10,z:0},{x:0,y:10,z:0})'),false);
+assert.equal(evaluate('iceCoreLineClear({x:35,y:28,z:0},{x:0,y:10,z:0},{x:0,y:10,z:0})'),true);
+const scenario = `
+  ground = Array.from({length:4},()=>({alive:true,hp:5,pos:{},group:{visible:true},ring:{visible:true}}));
+  iceCore={alive:true,hp:3,pos:{},group:{visible:true},guns:ground.slice(0,3),mat:{color:{set(){}}}};
+  points=0; loot=0;
+`;
+evaluate(scenario+'hitGround(ground[0],5,{}); hitIceCore(1,{});');
+assert.equal(context.iceCore.alive,true);
+assert.equal(context.points,1);
+evaluate('hitIceCore(2,{}); hitIceCore(2,{});');
+assert.equal(context.iceCore.alive,false);
+assert.equal(context.count,1,'unrelated enemy survives');
+assert.equal(context.points,3,'no duplicate or bonus kills');
+assert.equal(context.loot,12);
+evaluate(scenario+'ground.slice(0,3).forEach(g=>hitGround(g,5,{}));');
+assert.equal(context.iceCore.alive,false,'clearing guns also dismisses the optional core');
+assert.equal(context.points,3);
+assert.equal(context.loot,12);
+console.log('PASS: Ice outpost scope, wall sightlines, optional core, scoring/salvage and no cross-outpost damage');
