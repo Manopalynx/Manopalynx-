@@ -70,17 +70,18 @@ assert.equal(context.roundLive, false, 'another objective can end a round with e
 assert.deepEqual(context.moves, [6, 99]);
 console.log('PASS: 135 wave plans, boss overrides, clear timing, reward idempotence, alternate objective and destination');
 
-evaluate([fn('iceTurretSpots'), fn('isIceTrialOutpost')].join('\n'));
+evaluate([fn('iceTurretSpots'), fn('isCampaignStronghold')].join('\n'));
 const spots = evaluate('iceTurretSpots({half:26.25,wallT:5})');
 assert.equal(spots.length,8);
 assert.ok(spots.every(([x,z])=>Math.max(Math.abs(x),Math.abs(z))===28.75));
-for(let n=1;n<=16;n++) for(let where=0;where<3;where++)
-  assert.equal(evaluate('isIceTrialOutpost('+n+','+where+',{guns:8})'),where===1&&n>=6&&n<=9);
-assert.equal(evaluate('isIceTrialOutpost(6,1,{guns:3})'),false);
+for(let n=1;n<=35;n++) for(let where=0;where<3;where++)
+  assert.equal(evaluate('isCampaignStronghold('+n+','+where+',{guns:8})'),where===1&&n>=6&&n<=9 || where===2&&n>=11&&n<=14);
+assert.equal(evaluate('isCampaignStronghold(6,1,{guns:3})'),false);
+assert.equal(evaluate('isCampaignStronghold(11,2,{guns:3})'),false);
 
 Object.assign(context,{chOrder:[],chapterHold:null, iceCore:null, ICE_CORE_HP:480, icePowerLinks:[], wallOn:false, drones:[], fleet:[], kills:0, points:0, loot:0, blasts:0, ground:[], height: (x,z)=>Math.abs(x)>26&&Math.abs(x)<31?16:0, wkTowerGun:()=>false,
   paintRing(){}, chainBlast(){}, boom(){}, updateReadout(){}, salvage(n){context.loot+=n}, addScore(){context.points++}});
-evaluate(['function checkRound() { count=remaining(); }', ...['chapterArena','iceTurretSpots','isIceTrialOutpost','iceCoreLineClear','hideIceCore','resetIceOutpost','dimIcePower','iceCoreGunCount','iceCoreRepair','remaining','hitIceCore','hitGround'].map(fn)].join('\n'));
+evaluate(['function checkRound() { count=remaining(); }', ...['chapterArena','iceTurretSpots','isCampaignStronghold','iceCoreLineClear','hideIceCore','resetIceOutpost','dimIcePower','iceCoreGunCount','iceCoreRepair','remaining','hitIceCore','hitGround'].map(fn)].join('\n'));
 assert.deepEqual(Array.from(evaluate('[0,1,2,3,4,5].map(chapterArena)')),[0,1,2,0,1,2]);
 assert.equal(evaluate('iceCoreLineClear({x:35,y:10,z:0},{x:0,y:10,z:0},{x:0,y:10,z:0})'),false);
 assert.equal(evaluate('iceCoreLineClear({x:35,y:28,z:0},{x:0,y:10,z:0},{x:0,y:10,z:0})'),true);
@@ -167,11 +168,11 @@ assert.equal(context.samPractice,false);
 assert.equal(context.up.rapid,0);
 console.log('PASS: three Sam map entries, arena starts, retained upgrades, score isolation, campaign restart');
 
-evaluate([fn('iceBatteryPads'),fn('markIceBatteries'),fn('basesHeight'),fn('smooth'),fn('scaleOf')].join('\n'));
+evaluate([fn('iceBatteryPads'),fn('markOpenBatteries'),fn('basesHeight'),fn('smooth'),fn('scaleOf')].join('\n'));
 const layout = facing => ({bases:[{guns:8,wallH:16},{x:0,z:0,guns:3,half:12,wallT:3,wallH:11,gate:7,floor:4,gx:facing,gz:0},{guns:3,half:12,wallT:3,wallH:11,gx:0,gz:-1}]});
 const early=layout(1),later=layout(-1);
 Object.assign(context,{early,later});
-evaluate('markIceBatteries(early); markIceBatteries(later);');
+evaluate('markOpenBatteries(early); markOpenBatteries(later);');
 assert.equal(early.bases[0].wallH,16);
 assert.equal(early.bases[2].wallH,3);
 assert.ok(later.bases.slice(1).every(b=>b.openPads.length===3 && b.wallH===3));
@@ -193,3 +194,28 @@ assert.ok(evaluate(`
 `),'each gun has a clear outside shot line at modest height');
 assert.deepEqual(Array.from(evaluate('iceBatteryPads({half:12,wallT:3,gx:0,gz:-1})'),p=>Array.from(p)),[[-9,-13.5],[9,-13.5],[9,13.5]]);
 console.log('PASS: open small Ice batteries, raised guns, large outpost unchanged');
+
+evaluate(fn('tuneLavaForts'));
+evaluate(`
+  var lavaFort = {x:0,z:0,guns:8,half:(175*scaleOf(2)-165)*.25,wallT:5,wallH:16,gate:9,floor:4,gx:0,gz:-1};
+  var lavaCamp = {x:90,z:0,guns:3,half:12,wallT:3,wallH:11,gate:7,floor:4,gx:-1,gz:0};
+  var lavaLater = {bases:[{guns:8,wallH:16}]};
+  tuneLavaForts({bases:[lavaFort,lavaCamp]},scaleOf(2)); tuneLavaForts(lavaLater,scaleOf(5));
+  height = function(x,z){return basesHeight([lavaFort,lavaCamp],x,z,4);};
+`);
+assert.equal(evaluate('lavaLater.bases[0].wallH'),16);
+assert.equal(evaluate('lavaCamp.wallH'),3);
+assert.equal(evaluate('lavaCamp.openPads.length'),3);
+assert.ok(evaluate(`
+  [[1,0],[-1,0],[0,1],[0,-1]].every(function(d){
+    return iceCoreLineClear({x:d[0]*55,y:14,z:d[1]*55},{x:0,y:14,z:0},{x:0,y:14,z:0});
+  })
+`),'the core clears every wall at core height on the levelled yard');
+assert.ok(evaluate(`
+  iceTurretSpots(lavaFort).every(function(p){
+    var alongX=Math.abs(p[0])>Math.abs(p[1]), x=p[0]+(alongX?Math.sign(p[0])*20:0), z=p[1]+(alongX?0:Math.sign(p[1])*20), y=height(p[0],p[1])+1.9;
+    var target={x:p[0],y:y,z:p[1]};
+    return iceCoreLineClear({x:x,y:y+3,z:z},target,target);
+  })
+`),'each Lava wall mount can be hit from outside the yard');
+console.log('PASS: Lava core scope, core and gun sightlines, small batteries and later large fort preserved');
