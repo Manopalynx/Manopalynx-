@@ -906,6 +906,7 @@
   }
   function setArena(n) {
     if (n === arena) return;
+    hideIceCore();
     arena = n;
     applyLook();
     // the volcano stands beyond the map at dusk and on the ice; for the lava field it comes right up to the rim
@@ -2395,7 +2396,7 @@
   function chapterOf(n) { return Math.floor((n - 1) / 5); }
   function chapterArena(c) {
     if (chapterHold !== null) return chapterHold;
-    while (chOrder.length <= c) { var pair = Math.random() < 0.5 ? [1, 2] : [2, 1]; chOrder.push(0, pair[0], pair[1]); }
+    while (chOrder.length <= c) chOrder.push(0, 1, 2); // campaign order: Dusk, Ice, Lava
     return chOrder[c];
   }
   // the Sam panel's boss buttons name a boss: its chapter becomes that boss's arena, and the next is kept different
@@ -3039,7 +3040,7 @@
   function roundBanner() {
     var b = isBossRound(round);
     var wn = wxName(), ch = round % 5 === 1 ? 'Chapter ' + (chapterOf(round) + 1) + ' \u00b7 ' + CH_NAMES[arena] + ' \u2014 ' : ''; // a new chapter names its place
-    banner(ch + 'Round ' + round + (wn ? ' \u00b7 ' + wn : '') + (!b ? '' : wallOn ? ' \u2014 The Ice Wall. Break its cracks to bring it down.' : walkF && walkF.gone <= 0 ? ' \u2014 The Walker. Shoot out its knees to bring it down.' : ' \u2014 Dreadnought. Destroy the shield generator at its core.'), b || ch ? 5 : 2.5);
+    banner(ch + 'Round ' + round + (wn ? ' \u00b7 ' + wn : '') + (!b ? (round === 6 && iceCore && iceCore.alive ? ' · Turrets or the glowing outpost core' : '') : wallOn ? ' \u2014 The Ice Wall. Break its cracks to bring it down.' : walkF && walkF.gone <= 0 ? ' \u2014 The Walker. Shoot out its knees to bring it down.' : ' \u2014 Dreadnought. Destroy the shield generator at its core.'), b || ch ? 5 : 2.5);
     sfx(b ? 'boss' : 'round');
   }
   function offerUpgrades() {
@@ -3241,6 +3242,7 @@
   }
   function startRound(n) {
     var i;
+    hideIceCore();
     round = n; roundLive = true; nextT = 0;
     if (n === 1) chOrder = []; // a new run draws a new order
     var c = chapterOf(n), where = chapterArena(c);
@@ -3278,7 +3280,13 @@
       // the bases' guns: the large base's eight first, then three to each camp, while there are guns to give
       G.bases.forEach(function (o) {
         var spots = o.guns === 8 ? [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] : [[-0.6, -0.4], [0.6, -0.4], [0, 0.55]], step = o.half * 0.55;
+        var first = inYard;
+        if (isIceTrialOutpost(n, arena, o)) {
+          spots = iceTurretSpots(o);
+          step = 1;
+        }
         for (var q = 0; q < spots.length && inYard < plan.ground; q++) { setGround(ground[inYard], o.x + spots[q][0] * step, o.z + spots[q][1] * step); inYard++; }
+        if (isIceTrialOutpost(n, arena, o)) showIceCore(o, ground.slice(first, inYard));
       });
       // the lava lake's islands, and the dusk hills' mesas: a battery of two on each
       (G.islands || G.mesas || []).forEach(function (is) {
@@ -3470,11 +3478,66 @@
     salvage(4); addScore('drone'); chainBlast(d.mesh.position, 1);
     updateReadout(); checkRound();
   }
+  // First Ice chapter: the main outpost can be dismantled gun by gun, or disabled via its core.
+  var iceCore = null;
+  function hideIceCore() {
+    if (!iceCore) return;
+    iceCore.alive = false; iceCore.group.visible = false; iceCore.guns = [];
+  }
+  function isIceTrialOutpost(n, where, base) {
+    return where === 1 && n >= 6 && n <= 9 && base.guns === 8;
+  }
+  function iceTurretSpots(o) {
+    var u = o.half + o.wallT * 0.5, v = o.half * 0.73;
+    return [[-u,-v],[-u,v],[u,-v],[u,v],[-v,-u],[v,-u],[-v,u],[v,u]];
+  }
+  function showIceCore(o, guns) {
+    if (!guns.length) return;
+    if (!iceCore) {
+      var group = new THREE.Group();
+      var stand = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 5, 7, 8), gBase);
+      stand.position.y = 3.5; group.add(stand);
+      var mat = new THREE.MeshBasicMaterial({color: 0x68fff3});
+      var crystal = new THREE.Mesh(new THREE.OctahedronGeometry(4.8), mat);
+      crystal.position.y = 10; group.add(crystal);
+      var halo = new THREE.Mesh(new THREE.TorusGeometry(5.6, 0.28, 6, 20), mat);
+      halo.position.y = 9; halo.rotation.x = Math.PI / 2; group.add(halo);
+      scene.add(group);
+      iceCore = {group: group, pos: new THREE.Vector3(), guns: [], alive: false, hp: 0, mat: mat};
+    }
+    var floor = height(o.x, o.z);
+    iceCore.group.position.set(o.x, floor, o.z);
+    iceCore.pos.set(o.x, floor + 10, o.z);
+    iceCore.guns = guns; iceCore.base = o; iceCore.hp = 3; iceCore.alive = true;
+    iceCore.mat.color.set(0x68fff3); iceCore.group.visible = true;
+  }
+  function iceCoreLineClear(a, b, p) {
+    var dx = b.x-a.x, dy = b.y-a.y, dz = b.z-a.z, len = dx*dx+dy*dy+dz*dz;
+    var t = len ? Math.min(1, Math.max(0, ((p.x-a.x)*dx+(p.y-a.y)*dy+(p.z-a.z)*dz)/len)) : 0;
+    var steps = Math.max(1, Math.ceil(Math.sqrt(len)*t/0.75));
+    for (var i=0; i<=steps; i++) {
+      var u = t*i/steps, x = a.x+dx*u, y = a.y+dy*u, z = a.z+dz*u;
+      if (y < Math.max(0,height(x,z))) return false;
+    }
+    return true;
+  }
+  function hitIceCore(dmg, at) {
+    if (!iceCore || !iceCore.alive) return false;
+    iceCore.hp -= dmg;
+    if (iceCore.hp > 0) { iceCore.mat.color.set(0xffd079); boom(at, false); return true; }
+    var guns = iceCore.guns.slice(), pos = iceCore.pos;
+    hideIceCore();
+    boom(pos, true);
+    guns.forEach(function (g) { if (g.alive) hitGround(g, g.hp, g.pos); });
+    return true;
+  }
   function hitGround(g, dmg, at) {
     g.hp -= dmg; g.flash = 0.2; paintRing(g);
     if (g.hp <= 0) {
       salvage(4); addScore(g.kind === 'lance' ? 'lance' : g.kind === 'crawl' ? 'crawler' : 'ground'); g.alive = false; g.group.visible = false; g.ring.visible = false; chainBlast(g.pos, 1);
-      boom(g.pos, true); if (wallOn) wallUnitDown(g); else if (wkTowerGun(g)) g.back = WK_TOWER_BACK; updateReadout(); checkRound();
+      boom(g.pos, true); if (wallOn) wallUnitDown(g); else if (wkTowerGun(g)) g.back = WK_TOWER_BACK;
+      if (iceCore && iceCore.alive && iceCore.guns.indexOf(g) >= 0 && !iceCore.guns.some(function (gun) { return gun.alive; })) hideIceCore();
+      updateReadout(); checkRound();
     } else boom(at, false);
   }
   function hitTurret(f, t, dmg, at) {
@@ -3497,6 +3560,14 @@
     }
     for (j = 0; j < ground.length; j++) {
       if (ground[j].alive && segDist2(ground[j].pos, a, b) < 14) { hitGround(ground[j], k * dmgMul(), a); return true; }
+    }
+    if (iceCore && iceCore.alive && roundLive && !dead) {
+      var coreInRange = segDist2(iceCore.pos, a, b) < 36;
+      var out = iceCore.base.half + iceCore.base.wallT;
+      if (coreInRange || segDist2(iceCore.pos, a, b) < 2 * out * out + 256) {
+        if (!iceCoreLineClear(a, b, coreInRange ? iceCore.pos : b)) { boom(a, false); return true; }
+        if (coreInRange) return hitIceCore(k * dmgMul(), a);
+      }
     }
     if (wallOn) {
       // a crack, before the ice it sits on: the bolt would otherwise be spent on the wall behind it
@@ -4884,7 +4955,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-hills-balance-1', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-ice-outpost-1', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
