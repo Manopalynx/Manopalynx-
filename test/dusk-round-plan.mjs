@@ -12,7 +12,7 @@ const fn = name => {
   return match[0];
 };
 const context = createContext({
-  CH_BOSS: ['dread', 'wall', 'walker'],
+  CH_BOSS: ['dread', 'wall', 'walker', 'carrier'],
   samPractice: false, count: 0, remaining() { return this.count; },
   round: 0, roundLive: true, nextT: 0, hull: 0, shield: 0, heat: 1, best: 0,
   maxHull: () => 100, maxShield: () => 25, showHull() {}, showShield() {}, icLeave() {},
@@ -30,7 +30,8 @@ assert.equal(evaluate('arenaForRound(16, 1, true)'),1);
 assert.equal(evaluate('arenaForRound(17, 0, false)'),3);
 assert.equal(evaluate('arenaForRound(18, 0, false)'),3);
 assert.equal(evaluate('arenaForRound(19, 0, false)'),3);
-assert.equal(evaluate('arenaForRound(20, 0, false)'),0);
+assert.equal(evaluate('arenaForRound(20, 0, false)'),3);
+assert.equal(evaluate('arenaForRound(21, 0, false)'),0);
 assert.equal(evaluate('campaignRoundPlan(17,3,null).wreckStronghold'),true);
 const salvagePlan=evaluate('campaignRoundPlan(18,3,null)');
 assert.deepEqual([salvagePlan.ships,salvagePlan.drones,salvagePlan.ground,salvagePlan.wreckStronghold,salvagePlan.endWreckPreview],[5,26,32,true,false]);
@@ -82,7 +83,11 @@ assert.deepEqual(context.moves, [6, 99]);
 evaluate('activeRoundPlan=campaignRoundPlan(18,3,null);nextRound();');
 assert.deepEqual(context.moves,[6,99,19],'round 18 proceeds to Wreck Field round 19');
 evaluate('activeRoundPlan=campaignRoundPlan(19,3,null);nextRound();');
-assert.deepEqual(context.moves,[6,99,19],'the private preview cannot fall through to a stock round 20');
+assert.deepEqual(context.moves,[6,99,19,20],'round 19 proceeds into its own boss fight');
+const carrierPlan=evaluate('campaignRoundPlan(20,3,null)');
+assert.deepEqual([carrierPlan.bossKind,carrierPlan.ships,carrierPlan.drones,carrierPlan.ground,carrierPlan.wreckStronghold,carrierPlan.wreckCarrier,carrierPlan.endWreckPreview],['carrier',0,0,0,false,true,true]);
+evaluate('activeRoundPlan=campaignRoundPlan(20,3,null);nextRound();');
+assert.deepEqual(context.moves,[6,99,19,20],'preview does not start an unfinished chapter after round 20');
 console.log('PASS: 135 wave plans, boss overrides, clear timing, reward idempotence, and bounded Wreck preview');
 
 evaluate([fn('iceTurretSpots'), fn('isCampaignStronghold')].join('\n'));
@@ -157,7 +162,7 @@ evaluate('updateIceStronghold(0.1); updateIceStronghold(1); updateIceStronghold(
 assert.equal(context.damageTaken,21,'staying on the line hits once per shot');
 console.log('PASS: exposure, healing, required core and dodgeable lance');
 
-assert.deepEqual(Array.from(html.matchAll(/data-map-round="(\d+)">([^<]+)/g),m=>[+m[1],m[2]]),[[1,'Dusk Hills'],[6,'Ice Field'],[11,'Lava Field'],[16,'Wreck Field'],[18,'Salvage Stronghold'],[19,'Wreck Sweep (R19)']]);
+assert.deepEqual(Array.from(html.matchAll(/data-map-round="(\d+)">([^<]+)/g),m=>[+m[1],m[2]]),[[1,'Dusk Hills'],[6,'Ice Field'],[11,'Lava Field'],[16,'Wreck Field'],[18,'Salvage Stronghold'],[19,'Wreck Sweep (R19)'],[20,'Salvage Carrier (R20)']]);
 Object.assign(context, {shownHull:0, score:0, tally:0, chain:0, bestScore:77, best:5, picking:true,
   turretsDownTold:true, dead:true, deadT:2, sinceHit:0, chOrder:[2], chapterHold:2, arenaHold:true, bossForce:'dread',
   shipPos:{set(){}}, fwdV:{},upV:{},yaw:0,pitch:0,bank:0,speed:0,basis(){},
@@ -266,7 +271,7 @@ assert.equal(evaluate('WRECK_DEBRIS.length'),18);
 assert.ok(evaluate('wreckGround(-159,145)+8<wreckGround(-98,145)'),'the off-axis basin changes the terrain silhouette');
 const object = class { moveTo(){} lineTo(){} closePath(){} rotateZ(){} constructor(...args){this.args=args;this.position={set(x,y,z){Object.assign(this,{x,y,z});},copy(){return this},addScaledVector(){return this}};this.quaternion={setFromUnitVectors(){}};this.rotation={set() {}};this.scale={set() {}};this.children=[];} add(m){this.children.push(m);} };
 Object.assign(context,{THREE:{Group:object,Mesh:object,MeshStandardMaterial:object,MeshBasicMaterial:object,DoubleSide:2,BoxGeometry:object,CylinderGeometry:object,CircleGeometry:object,RingGeometry:object,Shape:object,ExtrudeGeometry:object,LatheGeometry:object,Vector2:object,Vector3:object},scene:new object()});
-evaluate('var wreckProps,wreckSolids=[];'+fn('makeWreckSkyline')+fn('makeWreckHorizon')+fn('showWreckProps')+fn('wreckSolidHit')+fn('wreckBlocked')+fn('wreckCoverClear')+fn('wreckLiftFlight')+'showWreckProps(true);');
+evaluate('var wreckProps,wreckSolids=[];'+fn('makeWreckSkyline')+fn('makeWreckHorizon')+fn('showWreckProps')+fn('wreckSolidEnter')+fn('wreckSolidHit')+fn('wreckBlocked')+fn('wreckCoverClear')+fn('wreckLiftFlight')+'showWreckProps(true);');
 assert.ok(evaluate('wreckProps.visible && wreckSolids.length>35'));
 assert.ok(evaluate('!wreckBlocked({x:89,y:29,z:89},{x:-56,y:29,z:-56},2)'),'straight approach and full hangar exit pass a ship-sized sweep');
 assert.ok(evaluate('wreckBlocked({x:-25,y:26,z:25},{x:28,y:26,z:-28},0)'),'port hull blocks a pursuer looking across the corridor');
@@ -439,7 +444,7 @@ assert.ok(evaluate(`hitIceCore(80,{});!iceCore.alive && ground[4].alive`),'core 
 console.log('PASS: one salvage stronghold, exposed shots, safe trench, linked power, direct-core and turret-first routes');
 
 const sweep=evaluate('campaignRoundPlan(19,3,null)');
-assert.deepEqual([sweep.ships,sweep.drones,sweep.ground,sweep.wreckStronghold,sweep.wreckSweep,sweep.endWreckPreview],[5,28,30,true,true,true]);
+assert.deepEqual([sweep.ships,sweep.drones,sweep.ground,sweep.wreckStronghold,sweep.wreckSweep,sweep.endWreckPreview],[5,28,30,true,true,false]);
 const totals=[16,17,18,19].map(n=>{
   const plan=evaluate('campaignRoundPlan('+n+',3,null)');
   assert.equal(plan.wreckStronghold,true);
@@ -503,3 +508,47 @@ assert.ok(evaluate(`
     coreInit.guns.every((g,i)=>g===mounted[i]&&g.pos.y>0) && mounted[4].pos.y===0
 `),'the persistent stronghold consumes exactly four of each round’s existing ground slots');
 console.log('PASS: one rearmed Salvage Stronghold on each regular Wreck Field round');
+
+evaluate(html.match(/^  var WRECK_CARRIER_PARTS=\[[\s\S]*?^  \];/m)[0]+[
+  'var wreckCarrier=null, WRECK_CARRIER_HP=520, WRECK_PLATE_HP=135;',
+  fn('wreckCarrierShape'),fn('wreckPlateDestination'),fn('strikeWreckCarrier'),fn('hitWreckCarrierHull')
+].join('\n'));
+assert.ok(evaluate(`
+  [0,1,2].every(i=>{
+    var spec=WRECK_CARRIER_PARTS[i],dest=wreckPlateDestination(spec);
+    return dest.every(Number.isFinite) && Math.abs(spec[9])-spec[3]>40 && spec[10]+spec[5]<-155;
+  })
+`),'the falling slabs land clear of the central trench and far beyond the hangar');
+evaluate(`
+  var hitsArmour=0,hitsHull=0,scoreHits=0,shots=[];
+  function damageWreckPlate(r,p,dmg,at){p.hp=Math.max(0,p.hp-dmg);hitsArmour++;return true;}
+  var finishWreckHull=hitWreckCarrierHull;
+  hitWreckCarrierHull=function(dmg,at){hitsHull++;return finishWreckHull(dmg,at);};
+  function wreckCarrierLocal(r,x,y,z){return new V(x,y,z);}
+  function addScore(k){if(k==='boss')scoreHits++;}
+  var rPos=new V(0,60,0);
+  wreckCarrier={alive:true,hp:520,maxHp:520,yaw:0,group:{visible:true,position:rPos},hulls:[wreckCarrierShape(rPos,9.2,6.1,23,0)],parts:WRECK_CARRIER_PARTS.map(q=>
+    ({spec:q,hp:135,armourPos:new V(q[0],60+q[1],q[2]),ventPos:new V(q[6],60+q[7],q[8])}))};
+  ground=[];fleet=[];drones=[];iceCore=null;wallOn=false;
+`);
+assert.ok(evaluate('remaining()===1'),'armour panels are not counted as separate enemies');
+assert.ok(evaluate(`
+  strikeWreckCarrier(new V(-35,61.5,4),new V(0,61.5,4),135);
+  hitsArmour===1 && hitsHull===0 && wreckCarrier.parts[0].hp===0 && wreckCarrier.hp===520
+`),'the near armour intercepts the shot before the vent');
+assert.ok(evaluate(`
+  strikeWreckCarrier(new V(-35,61.5,4),new V(0,61.5,4),100);
+  hitsHull===1 && wreckCarrier.hp===420 &&
+  strikeWreckCarrier(new V(35,61.5,4),new V(0,61.5,4),20) && hitsArmour===2 && wreckCarrier.hp===420
+`),'an opened side is damageable and remaining plates still protect their own sides');
+assert.ok(evaluate(`
+  strikeWreckCarrier(new V(0,61,-42),new V(0,61,-16),135);
+  hitsArmour===3 && wreckCarrier.parts[2].hp===0;
+  strikeWreckCarrier(new V(0,61,-42),new V(0,61,-16),100);
+  hitsHull===2 && wreckCarrier.hp===320
+`),'the stern opens a real independent firing route');
+assert.ok(evaluate(`
+  strikeWreckCarrier(new V(-35,61.5,4),new V(0,61.5,4),320);
+  !wreckCarrier.alive && remaining()===0 && scoreHits===1
+`),'one exposed vent is enough to finish the carrier and end the round');
+console.log('PASS: round 20 carrier only, armour precedence, distinct vents, clear landing sectors, and single completion');
