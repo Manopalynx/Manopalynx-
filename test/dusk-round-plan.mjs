@@ -511,7 +511,7 @@ console.log('PASS: one rearmed Salvage Stronghold on each regular Wreck Field ro
 
 evaluate(html.match(/^  var WRECK_CARRIER_PARTS=\[[\s\S]*?^  \];/m)[0]+[
   'var wreckCarrier=null, WRECK_CARRIER_HP=520, WRECK_PLATE_HP=135;',
-  fn('wreckCarrierShape'),fn('wreckPlateDestination'),fn('strikeWreckCarrier'),fn('hitWreckCarrierHull')
+  fn('wreckCarrierShape'),fn('wreckCarrierSolid'),fn('wreckPlateDestination'),fn('strikeWreckCarrier'),fn('hitWreckCarrierHull'),'function updateWreckCarrierHud(){}'
 ].join('\n'));
 assert.ok(evaluate(`
   [0,1,2].every(i=>{
@@ -552,3 +552,23 @@ assert.ok(evaluate(`
   !wreckCarrier.alive && remaining()===0 && scoreHits===1
 `),'one exposed vent is enough to finish the carrier and end the round');
 console.log('PASS: round 20 carrier only, armour precedence, distinct vents, clear landing sectors, and single completion');
+
+evaluate(fn('wreckCarrierBeamDistance')+fn('wreckCarrierPort'));
+assert.ok(evaluate(`
+  var rr={yaw:0,group:{position:new V(0,60,0)}};
+  [wreckCarrierPort(rr,new V(-40,60,0)),wreckCarrierPort(rr,new V(40,60,0)),
+   wreckCarrierPort(rr,new V(0,60,80)),wreckCarrierPort(rr,new V(0,60,-80))].join()=== '0,1,2,3'
+`),'carrier can shoot from each quarter instead of having an unprotected tail');
+assert.ok(evaluate(`
+  var from={x:0,y:80,z:0}, dir={x:1,y:0,z:0};
+  var full=wreckCarrierBeamDistance(from,dir,160);
+  var c=wreckCarrierShape({x:36,y:80,z:0},6,6,6,0);
+  wreckSolids.push(c);var blocked=wreckCarrierBeamDistance(from,dir,160);wreckSolids.pop();
+  full===160 && blocked===30
+`),'the danger beam reaches the player in the open but ends on a fallen slab');
+assert.ok(evaluate(`
+  var S=1.75;var h=wreckCarrierSolid({scale:S,yaw:0},{x:0,y:0,z:0},9.2,6.1,23);
+  h.u>16 && h.v>40 && h.h>10
+`),'boss scale expands collision as well as the model');
+for(const id of ['carrierHull','carrierP0','carrierP1','carrierP2'])assert.ok(html.includes('id="'+id+'Fill" role="meter"')&&html.includes('id="'+id+'Label"'));
+console.log('PASS: four carrier firing angles, cover-stopped beam, hull scale, and four health meters');
