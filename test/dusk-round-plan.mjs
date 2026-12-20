@@ -13,7 +13,7 @@ const fn = name => {
 };
 const context = createContext({
   CH_BOSS: ['dread', 'wall', 'walker'],
-  count: 0, remaining() { return this.count; },
+  samPractice: false, count: 0, remaining() { return this.count; },
   round: 0, roundLive: true, nextT: 0, hull: 0, shield: 0, heat: 1, best: 0,
   maxHull: () => 100, maxShield: () => 25, showHull() {}, showShield() {}, icLeave() {},
   sfx() {}, banner() {}, localStorage: { setItem() {} }, moves: [], roundBanner() {},
@@ -127,3 +127,29 @@ Object.assign(context,{iceCore:freshCore(),shipPos:new V(100,20,0)});
 evaluate('updateIceStronghold(0.1); updateIceStronghold(1); updateIceStronghold(0.4); updateIceStronghold(0.1);');
 assert.equal(context.damageTaken,21,'staying on the line hits once per shot');
 console.log('PASS: exposure, healing, required core and dodgeable lance');
+
+assert.deepEqual(Array.from(html.matchAll(/data-map-round="(\d+)">([^<]+)/g),m=>[+m[1],m[2]]),[[1,'Dusk Hills'],[6,'Ice Field'],[11,'Lava Field']]);
+Object.assign(context, {shownHull:0, score:0, tally:0, chain:0, bestScore:77, best:5, picking:true,
+  turretsDownTold:true, dead:true, deadT:2, sinceHit:0, chOrder:[2], chapterHold:2, arenaHold:true, bossForce:'dread',
+  shipPos:{set(){}}, fwdV:{},upV:{},yaw:0,pitch:0,bank:0,speed:0,basis(){},
+  camera:{position:{copy(){return this},addScaledVector(){return this}},rotation:{set(){}}},
+  player:{visible:false}, crossEl:{style:{}}, noteEl:{style:{}}, CH_NAMES:['Dusk Hills','Ice Field','Lava Field'],
+  maxHull:()=>100,maxShield:()=>25,PAD_H:6,up:{rapid:2},paintScore(){},resetUpgrades(){context.up.rapid=0}
+});
+evaluate(['var arena = 0;', 'function startRound(n) { moves.push(n); round=n; arena=chapterArena(Math.floor((n-1)/5)); roundLive=true; activeRoundPlan=campaignRoundPlan(round,arena,null); }', fn('respawn'),fn('bankScore')].join('\n'));
+for(const [n,where] of [[1,0],[6,1],[11,2]]) {
+  evaluate('respawn('+n+');');
+  assert.equal(context.round,n);
+  assert.equal(context.arena,where);
+  assert.equal(context.samPractice,true);
+  assert.equal(context.up.rapid,2);
+  assert.equal(context.dead,false);
+}
+evaluate('tally=500; bankScore(); count=0; checkRound();');
+assert.equal(context.bestScore,77,'practice preserves best score');
+assert.equal(context.best,5,'practice preserves best round');
+evaluate('respawn();');
+assert.equal(context.round,1);
+assert.equal(context.samPractice,false);
+assert.equal(context.up.rapid,0);
+console.log('PASS: three Sam map entries, arena starts, retained upgrades, score isolation, campaign restart');
