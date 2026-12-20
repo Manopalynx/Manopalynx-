@@ -21,13 +21,18 @@ const context = createContext({
 });
 function evaluate(code) { return runInContext(code, context); }
 evaluate(['var activeRoundPlan = null;', 'function remaining() { return count; }',
-  ...['DUSK_OPENING_MIX','ICE_OPENING_MIX','LAVA_OPENING_MIX'].map(name=>html.match(new RegExp('^  var '+name+'[ ]*=.*;$','m'))[0]),
+  ...['DUSK_OPENING_MIX','ICE_OPENING_MIX','LAVA_OPENING_MIX','WRECK_OPENING_MIX'].map(name=>html.match(new RegExp('^  var '+name+'[ ]*=.*;$','m'))[0]),
   'function startRound(n) { moves.push(n); }', 'function isBossRound(n) { return n % 5 === 0; }',
   ...['campaignRoundPlan', 'arenaForRound', 'checkRound', 'nextRound', 'choose'].map(fn)].join('\n'));
 
 assert.equal(evaluate('arenaForRound(16, 0, false)'),3);
 assert.equal(evaluate('arenaForRound(16, 1, true)'),1);
-assert.equal(evaluate('arenaForRound(17, 0, false)'),0);
+assert.equal(evaluate('arenaForRound(17, 0, false)'),3);
+assert.equal(evaluate('arenaForRound(18, 0, false)'),3);
+assert.equal(evaluate('arenaForRound(19, 0, false)'),0);
+assert.equal(evaluate('campaignRoundPlan(17,3,null).wreckStronghold'),false);
+const salvagePlan=evaluate('campaignRoundPlan(18,3,null)');
+assert.deepEqual([salvagePlan.ships,salvagePlan.drones,salvagePlan.ground,salvagePlan.wreckStronghold,salvagePlan.endWreckPreview],[5,26,32,true,true]);
 const trial=evaluate('campaignRoundPlan(16,3,null)');
 assert.deepEqual([trial.ships,trial.drones,trial.ground,trial.boss,trial.next,trial.wreckTrial],[5,24,29,false,17,true]);
 const opening = [[1, 5, 5], [1, 8, 7], [2, 8, 8], [2, 10, 10]];
@@ -73,7 +78,9 @@ assert.equal(context.roundLive, true, 'another objective can keep a cleared wave
 evaluate('activeRoundPlan.isCleared = () => true; count = 7; checkRound(); nextRound();');
 assert.equal(context.roundLive, false, 'another objective can end a round with enemies left');
 assert.deepEqual(context.moves, [6, 99]);
-console.log('PASS: 135 wave plans, boss overrides, clear timing, reward idempotence, alternate objective and destination');
+evaluate('activeRoundPlan=campaignRoundPlan(18,3,null);nextRound();');
+assert.deepEqual(context.moves,[6,99],'the private preview cannot fall through to a stock round 19');
+console.log('PASS: 135 wave plans, boss overrides, clear timing, reward idempotence, and bounded Wreck preview');
 
 evaluate([fn('iceTurretSpots'), fn('isCampaignStronghold')].join('\n'));
 const spots = evaluate('iceTurretSpots({half:26.25,wallT:5})');
@@ -147,7 +154,7 @@ evaluate('updateIceStronghold(0.1); updateIceStronghold(1); updateIceStronghold(
 assert.equal(context.damageTaken,21,'staying on the line hits once per shot');
 console.log('PASS: exposure, healing, required core and dodgeable lance');
 
-assert.deepEqual(Array.from(html.matchAll(/data-map-round="(\d+)">([^<]+)/g),m=>[+m[1],m[2]]),[[1,'Dusk Hills'],[6,'Ice Field'],[11,'Lava Field'],[16,'Wreck Field']]);
+assert.deepEqual(Array.from(html.matchAll(/data-map-round="(\d+)">([^<]+)/g),m=>[+m[1],m[2]]),[[1,'Dusk Hills'],[6,'Ice Field'],[11,'Lava Field'],[16,'Wreck Field'],[18,'Salvage Stronghold']]);
 Object.assign(context, {shownHull:0, score:0, tally:0, chain:0, bestScore:77, best:5, picking:true,
   turretsDownTold:true, dead:true, deadT:2, sinceHit:0, chOrder:[2], chapterHold:2, arenaHold:true, bossForce:'dread',
   shipPos:{set(){}}, fwdV:{},upV:{},yaw:0,pitch:0,bank:0,speed:0,basis(){},
@@ -171,7 +178,7 @@ evaluate('respawn();');
 assert.equal(context.round,1);
 assert.equal(context.samPractice,false);
 assert.equal(context.up.rapid,0);
-console.log('PASS: four Sam map entries, arena starts, retained upgrades, score isolation, campaign restart');
+console.log('PASS: Sam map entries, arena starts, retained upgrades, score isolation, campaign restart');
 
 evaluate([fn('iceBatteryPads'),fn('markOpenBatteries'),fn('basesHeight'),fn('smooth'),fn('scaleOf')].join('\n'));
 const layout = facing => ({bases:[{guns:8,wallH:16},{x:0,z:0,guns:3,half:12,wallT:3,wallH:11,gate:7,floor:4,gx:facing,gz:0},{guns:3,half:12,wallT:3,wallH:11,gx:0,gz:-1}]});
@@ -227,7 +234,7 @@ console.log('PASS: Lava core scope, core and gun sightlines, small batteries and
 
 evaluate(['hash','smooth','vnoise','fbm'].filter(n=>new RegExp('^  function '+n+'\\(','m').test(html)).map(fn).join('\n'));
 evaluate(['WRECKS','WRECK_DEBRIS','WRECK_RIDGES','WRECK_FRAME','WRECK_SPIRES','WRECK_POOLS'].map(n=>html.match(new RegExp('^  var '+n+'[ ]*=.*;$','m'))[0]).join('\n')+
-  '\nvar wreckSolids=[];'+['wreckPoint','wreckGround','wreckRelief','wreckTrench','wreckTerrain','wreckPoolRadius','heightWreck','wreckFuelAt','wreckSolidTop','scavengerPose'].map(fn).join('\n'));
+  '\nvar wreckSolids=[];var wreckFortActive=false;'+['wreckPoint','wreckGround','wreckRelief','wreckTrench','wreckTerrain','wreckPoolRadius','heightWreck','wreckFuelAt','wreckSolidTop','scavengerPose'].map(fn).join('\n'));
 assert.ok(evaluate('wreckRelief(WRECKS,-115,65)-wreckRelief(WRECKS,-115,105)>25'));
 assert.ok(evaluate(`
   WRECKS.slice(0,3).every(function(w){
@@ -244,7 +251,7 @@ assert.ok(evaluate(`
     });
   })
 `),'the three specialist routes cannot bunch together');
-console.log('PASS: one Wreck Field round, terrain-following cover routes and separate scavengers');
+console.log('PASS: Wreck Field terrain-following cover routes and separate scavengers');
 
 assert.ok(evaluate(`
   Array.from({length:70},(_,i)=>i-25).every(function(i) {
@@ -254,7 +261,7 @@ assert.ok(evaluate(`
 
 assert.equal(evaluate('WRECK_DEBRIS.length'),18);
 assert.ok(evaluate('wreckGround(-159,145)+8<wreckGround(-98,145)'),'the off-axis basin changes the terrain silhouette');
-const object = class { moveTo(){} lineTo(){} closePath(){} constructor(...args){this.args=args;this.position={set(x,y,z){Object.assign(this,{x,y,z});},copy(){return this},addScaledVector(){return this}};this.quaternion={setFromUnitVectors(){}};this.rotation={set() {}};this.scale={set() {}};this.children=[];} add(m){this.children.push(m);} };
+const object = class { moveTo(){} lineTo(){} closePath(){} rotateZ(){} constructor(...args){this.args=args;this.position={set(x,y,z){Object.assign(this,{x,y,z});},copy(){return this},addScaledVector(){return this}};this.quaternion={setFromUnitVectors(){}};this.rotation={set() {}};this.scale={set() {}};this.children=[];} add(m){this.children.push(m);} };
 Object.assign(context,{THREE:{Group:object,Mesh:object,MeshStandardMaterial:object,MeshBasicMaterial:object,DoubleSide:2,BoxGeometry:object,CylinderGeometry:object,CircleGeometry:object,RingGeometry:object,Shape:object,ExtrudeGeometry:object,LatheGeometry:object,Vector2:object,Vector3:object},scene:new object()});
 evaluate('var wreckProps,wreckSolids=[];'+fn('makeWreckSkyline')+fn('makeWreckHorizon')+fn('showWreckProps')+fn('wreckSolidHit')+fn('wreckBlocked')+fn('wreckCoverClear')+fn('wreckLiftFlight')+'showWreckProps(true);');
 assert.ok(evaluate('wreckProps.visible && wreckSolids.length>35'));
@@ -387,3 +394,43 @@ assert.ok(evaluate(`
   [c[6],c[7],c[8]].every(m=>front(m)>=aft+8)
 `),'the carrier trim has real separation from the shell caps and bridge face');
 console.log('PASS: skyline carrier surfaces no longer share the same depth');
+
+const fortVars=['WRECK_FORT_U','WRECK_FORT_FRAME','WRECK_FORT_GUNS'].map(n=>html.match(new RegExp('^  var '+n+'[ ]*=.*;$','m'))[0]);
+evaluate([...fortVars,'var wreckFortGroup,wreckFortShapes=[];',fn('showWreckStronghold'),fn('installWreckStronghold')].join('\n'));
+assert.ok(evaluate(`
+  var previous=wreckSolids.length;
+  showWreckStronghold(true);var wired=wreckSolids.length;
+  showWreckStronghold(true);
+  wired>previous && wreckSolids.length===wired && wreckFortGroup.visible
+`),'installing twice cannot duplicate colliders');
+assert.ok(evaluate(`
+  var muzzle=wreckVec(12,29,-119),tar=wreckPoint(WRECK_FORT_FRAME,2,0);
+  var reactor={x:tar[0],y:WRECK_FORT_FLOOR+10,z:tar[1]};
+  var direct=wreckCoverClear(muzzle,reactor);
+  var gunsClear=WRECK_FORT_GUNS.every(function(g){
+    var p=wreckPoint(WRECK_FORT_FRAME,g[0],g[1]);
+    var aim={x:p[0],y:WRECK_FORT_FLOOR+g[2]+1.9,z:p[1]};
+    var sights=[-12,0,12].filter(dx=>wreckCoverClear(wreckVec(50,32,WRECK_FORT_V+g[1]+dx),aim));
+    return Math.abs(heightWreck(p[0],p[1])-WRECK_FORT_FLOOR)<0.1 && sights.length>=2;
+  });
+  var trench=Array.from({length:30},(_,i)=>-160+i*3).every(function(v){
+    var p=wreckVec(wreckTrench(v),18,v);
+    return heightWreck(p.x,p.z)<14 && !wreckBlocked(p,p,2);
+  });
+  direct&&gunsClear&&trench
+`),'the core and all four exposed turrets have direct approaches, and the trench remains clear');
+assert.ok(evaluate('showWreckStronghold(false);!wreckFortGroup.visible && wreckSolids.length===previous'));
+evaluate(`
+  var pcam={position:{copy(){return this}},quaternion:{copy(){return this}},scale:{setScalar(){}},visible:false};
+  var cfire=0;
+  ground=Array.from({length:5},()=>({alive:true,hp:3,pos:{},group:{visible:true},ring:{visible:true}}));
+  iceCore={alive:true,salvage:true,hp:280,maxHp:280,pos:{distanceTo(){return 70}},
+    group:{visible:true},ring:pcam,beam:{visible:true},guns:ground.slice(0,4),segs:[1,2,3],mat:{color:{set(){}}},timer:0};
+  icePowerLinks=ground.slice(0,4).map(gun=>({gun,mesh:{visible:true,material:{color:{value:0xffba64,set(v){this.value=v}}}}}));
+  roundLive=true;dead=false;inControl=true;
+`+fn('updateIceStronghold'));
+assert.ok(evaluate(`hitIceCore(40,{});updateIceStronghold(8);iceCore.ring.visible && !iceCore.beam.visible && iceCore.hp===240`),'live salvage guns do not repair the reactor or arm its lance');
+assert.ok(evaluate(`hitGround(ground[0],3,{});icePowerLinks[0].mesh.material.color.value===0x283a48 && icePowerLinks[1].mesh.material.color.value===0xffba64`),'each linked turret powers down independently');
+assert.ok(evaluate(`ground.slice(1,4).forEach(g=>hitGround(g,3,{}));hitIceCore(40,{});iceCore.hp===160 && iceCore.alive && ground[4].alive`),'last linked turret exposes the core for double damage only');
+assert.ok(evaluate(`hitIceCore(80,{});!iceCore.alive && ground[4].alive`),'core destruction leaves unrelated targets untouched');
+console.log('PASS: one salvage stronghold, exposed shots, safe trench, linked power, direct-core and turret-first routes');
