@@ -511,7 +511,7 @@ console.log('PASS: one rearmed Salvage Stronghold on each regular Wreck Field ro
 
 evaluate(html.match(/^  var WRECK_CARRIER_PARTS=\[[\s\S]*?^  \];/m)[0]+[
   'var wreckCarrier=null, WRECK_CARRIER_HP=520, WRECK_PLATE_HP=135;',
-  fn('wreckCarrierShape'),fn('wreckCarrierSolid'),fn('wreckPlateDestination'),fn('strikeWreckCarrier'),fn('hitWreckCarrierHull'),'function updateWreckCarrierHud(){}'
+  fn('wreckCarrierShape'),fn('wreckCarrierSolid'),fn('wreckPlateDestination'),fn('strikeWreckCarrier'),fn('hitWreckCarrierHull'),fn('clearWreckEscorts'),'function updateWreckCarrierHud(){}'
 ].join('\n'));
 assert.ok(evaluate(`
   [0,1,2].every(i=>{
@@ -570,5 +570,38 @@ assert.ok(evaluate(`
   var S=1.75;var h=wreckCarrierSolid({scale:S,yaw:0},{x:0,y:0,z:0},9.2,6.1,23);
   h.u>16 && h.v>40 && h.h>10
 `),'boss scale expands collision as well as the model');
-for(const id of ['carrierHull','carrierP0','carrierP1','carrierP2'])assert.ok(html.includes('id="'+id+'Fill" role="meter"')&&html.includes('id="'+id+'Label"'));
-console.log('PASS: four carrier firing angles, cover-stopped beam, hull scale, and four health meters');
+assert.ok(html.includes('addBar(r);r.bar.visible=false;')&&html.includes('var meter=makeRing(6);')&&!html.includes('id="carrierHud"'));
+console.log('PASS: four carrier firing angles, cover-stopped beam, scaled hull, and shared world-space readouts');
+
+evaluate(fn('updateWreckCarrierHud')+fn('wreckEscortBudget')+fn('launchWreckEscort'));
+assert.ok(evaluate(`
+  var r={alive:true,hp:260,maxHp:520,group:{position:new V(0,62,0)},
+    bar:{visible:false,position:new V(),quaternion:{copy(){}},scale:{setScalar(){}}},
+    fill:{scale:{x:0},material:{color:{set(){}}}},
+    parts:[{hp:77,maxHp:135,armourPos:new V(-20,60,0),segs:Array(6),meter:-1,
+      ring:{visible:false,position:new V(),quaternion:{copy(){}},scale:{setScalar(){}}}},
+    {hp:0,maxHp:135,armourPos:new V(20,60,0),segs:Array(6),meter:-1,
+      ring:{visible:true,position:new V(),quaternion:{copy(){}},scale:{setScalar(){}}}}]};
+  camera.position=new V(-80,63,17);
+  updateWreckCarrierHud(r);
+  var half=r.bar.visible&&r.fill.scale.x===16.5&&r.parts[0].ring.visible&&r.parts[0].meter===4&&!r.parts[1].ring.visible;
+  r.alive=false;updateWreckCarrierHud(r);
+  half&&!r.bar.visible&&!r.parts[0].ring.visible
+`),'the hull bar and armour wheels reflect independent damage and disappear at defeat');
+assert.ok(evaluate(`
+  function setScavenger(d,w,phase){d.wreck=w;d.phase=phase;}
+  V.prototype.clone=function(){return new V(this.x,this.y,this.z);};
+  drones=Array.from({length:4},()=>({alive:false,mesh:{position:new V(),rotation:{},visible:false}}));
+  var ship={age:0,hp:520,maxHp:520,yaw:0,parts:[{hp:135},{hp:135},{hp:135}],escortLaunched:0};
+  var pair=launchWreckEscort(ship)&&launchWreckEscort(ship)&&!launchWreckEscort(ship);
+  ship.parts[0].hp=0;
+  var second=launchWreckEscort(ship)&&launchWreckEscort(ship)&&!launchWreckEscort(ship);
+  ship.hp=300;
+  var fourMax=!launchWreckEscort(ship);
+  drones[0].alive=false;drones[2].alive=false;
+  var final=launchWreckEscort(ship)&&launchWreckEscort(ship)&&ship.escortLaunched===6;
+  drones[0].alive=false;var capped=!launchWreckEscort(ship);
+  clearWreckEscorts();
+  pair&&second&&fourMax&&final&&capped&&drones.every(d=>!d.alive&&!d.mesh.visible&&!d.carrierEscort)
+`),'escort sorties cap at four active and six total, and clean up on carrier defeat');
+console.log('PASS: damage-linked in-world hull and armour gauges, bounded optional escorts and cleanup');
