@@ -899,18 +899,19 @@
     var carrier=sector(-522,506);
     profile(carrier,[[-164,-7],[-169,16],[-133,40],[-99,50],[-89,66],[-51,83],[-29,79],[-7,106],[10,100],[32,126],[54,113],[34,78],[17,58],[21,42],[-28,24],[-68,5]],19,hull);
     profile(carrier,[[49,11],[39,35],[53,56],[68,50],[78,54],[99,43],[118,47],[150,35],[169,16],[156,-5],[105,-11]],16,charcoal);
-    block(carrier,-92,50,17,62,7,5,edge,0.24);block(carrier,-38,72,18,46,5,4,edge,0.48);
-    block(carrier,-86,64,12,30,25,14,charcoal,0.30);block(carrier,-91,75,22,17,3,1,edge,0.30);
-    for(var i=0;i<3;i++)block(carrier,111+i*14,24-i*2,18,10,5,7,edge,-0.16);
-    block(carrier,-65,59,22,4,2,2,ember,0.30);
+    // Keep every visible trim face well clear of the underlying cap at skyline distance.
+    block(carrier,-92,50,23,62,7,10,edge,0.24);block(carrier,-38,72,24.5,46,5,12,edge,0.48);
+    block(carrier,-86,64,24.5,30,25,18,charcoal,0.30);block(carrier,-91,75,34,17,3,5,edge,0.30);
+    for(var i=0;i<3;i++)block(carrier,111+i*14,24-i*2,20,10,5,12,edge,-0.16);
+    block(carrier,-74,54,29,4,2,4,ember,0.30);
     var yard=sector(-663,238);
     block(yard,-41,36,0,16,91,24,charcoal,-0.24);block(yard,45,29,0,14,82,21,hull,0.29);
-    block(yard,-38,76,5,61,12,22,hull,-0.25);block(yard,47,63,5,49,10,21,edge,-0.19);
-    block(yard,-12,15,7,68,11,19,charcoal,0.44);block(yard,-52,68,18,3,3,1,ember,0);
+    block(yard,-38,76,7,61,12,24,hull,-0.25);block(yard,47,63,7,49,10,25,edge,-0.19);
+    block(yard,-12,15,7,68,11,19,charcoal,0.44);block(yard,-52,68,20,3,3,5,ember,0);
     var fragments=sector(-278,660);
     profile(fragments,[[-106,-10],[-105,17],[-72,30],[-59,28],[-45,44],[-33,33],[-12,36],[-5,21],[3,17],[-8,-7]],11,hull);
     profile(fragments,[[19,-7],[27,23],[31,54],[43,63],[49,49],[56,50],[65,26],[104,14],[118,2],[106,-6]],17,charcoal);
-    block(fragments,-66,10,14,52,7,8,edge,0.25);block(fragments,46,38,18,12,5,3,edge,-0.27);
+    block(fragments,-66,10,14,52,7,8,edge,0.25);block(fragments,46,38,21,12,5,10,edge,-0.27);
     return sky;
   }
   function showWreckProps(on) {
@@ -5501,7 +5502,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-wreck-graveyard-6', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-wreck-graveyard-7', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
