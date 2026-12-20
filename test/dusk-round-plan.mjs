@@ -621,3 +621,25 @@ assert.ok(evaluate(`
   pair&&second&&fourMax&&final&&capped&&drones.every(d=>!d.alive&&!d.mesh.visible&&!d.carrierEscort)
 `),'escort sorties cap at four active and six total, and clean up on carrier defeat');
 console.log('PASS: damage-linked in-world hull and armour gauges, bounded optional escorts and cleanup');
+
+evaluate(fn('wreckCarrierCourse'));
+assert.ok(evaluate(`
+  var WRECK_LIMIT=222*Math.sqrt(19/4);
+  var quarters=new Set(),n=608;
+  for(var i=0;i<n;i++){
+    var age=i*76/n,p=wreckCarrierCourse(age),q=wreckCarrierCourse(age+0.01);
+    var speed=Math.hypot(q.x-p.x,q.z-p.z)/0.01;
+    if(speed<17||speed>19||Math.cos(p.yaw-Math.atan2(q.x-p.x,q.z-p.z))<0.999)return false;
+    if(Math.hypot(p.x,p.z)+62>=WRECK_LIMIT)return false;
+    quarters.add((p.x>130?'E':p.x<-130?'W':'')+(p.z>130?'S':p.z<-130?'N':''));
+    // Bound the full aircraft footprint, not just the centerline.
+    for(var u=-45;u<=45;u+=9)for(var w=-58;w<=58;w+=8){
+      var c=Math.cos(p.yaw),k=Math.sin(p.yaw),x=p.x+c*u+k*w,z=p.z-k*u+c*w;
+      if(heightWreck(x,z)>p.y-15||wreckSolidTop(x,z,4)>p.y-15)return false;
+    }
+  }
+  var start=wreckCarrierCourse(0),end=wreckCarrierCourse(76);
+  return ['E','W','S','N'].every(q=>Array.from(quarters).some(x=>x.includes(q))) &&
+    Math.hypot(start.x-end.x,start.y-end.y,start.z-end.z)<1e-7;
+`.replace('var WRECK_LIMIT','(function(){var WRECK_LIMIT')+'})()'),'patrol covers every quarter and clears terrain, wrecks and the arena edge');
+console.log('PASS: continuous carrier patrol, forward orientation and full footprint clearance');
