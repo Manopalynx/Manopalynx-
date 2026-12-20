@@ -377,3 +377,13 @@ assert.ok(evaluate(`
   }) && wreckSolids.every(w=>Math.hypot(w.x,w.z)<420)
 `),'the three wreck clusters sit opposite the ring, clear of the playable perimeter and collision');
 console.log('PASS: opposite horizon wreck clusters are scenery only');
+
+assert.ok(evaluate(`
+  var c=wreckProps.children[1].children[0].children;
+  var cap=c[0].args[0].args[1].depth, aft=c[1].args[0].args[1].depth;
+  function front(m){return m.position.z+m.args[0].args[2]/2;}
+  [c[2],c[3],c[4]].every(m=>front(m)>=cap+8) &&
+  front(c[5])>=front(c[4])+3 &&
+  [c[6],c[7],c[8]].every(m=>front(m)>=aft+8)
+`),'the carrier trim has real separation from the shell caps and bridge face');
+console.log('PASS: skyline carrier surfaces no longer share the same depth');
