@@ -2347,17 +2347,62 @@
   function ensureDrones(n) {
     while (drones.length < n) {
       var g = new THREE.Group();
-      g.add(new THREE.Mesh(droneGeo, droneMat));
+      var body=new THREE.Mesh(droneGeo,droneMat);g.add(body);
       var core = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 6), droneCore);
       g.add(core);
       var ring = new THREE.Mesh(droneRingGeo, droneCore);
       g.add(ring);
       g.visible = false;
       scene.add(g);
-      drones.push({ mesh: g, ring: ring, core: core, fireT: 3, c: new THREE.Vector3(), r: 0, w: 0, ph: 0, alive: false, wait: 0 });
+      drones.push({ mesh: g, body: body, ring: ring, core: core, fireT: 3, c: new THREE.Vector3(), r: 0, w: 0, ph: 0, alive: false, wait: 0 });
     }
   }
-  var scavGlow = new THREE.MeshBasicMaterial({color:0xffcf69,fog:false});
+  var scavengerModel=null;
+  function makeScavengerBody() {
+    // Stubby salvage tug: two grabber jaws, one off-colour replacement plate, no halo.
+    var tug=new THREE.Group();
+    var hull=new THREE.MeshStandardMaterial({color:0x425d59,roughness:0.79,metalness:0.23,flatShading:true});
+    var iron=new THREE.MeshStandardMaterial({color:0x232d33,roughness:0.81,metalness:0.18});
+    var primer=new THREE.MeshStandardMaterial({color:0xb9723c,roughness:0.84});
+    var plate=new THREE.MeshStandardMaterial({color:0xc3ad7b,roughness:0.74});
+    var amber=new THREE.MeshBasicMaterial({color:0xffbe58,fog:false});
+    var thrust=new THREE.MeshBasicMaterial({color:0x83c5be});
+    function part(x,y,z,w,h,l,mat,swing){
+      var mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,l),mat);
+      mesh.position.set(x,y,z);mesh.rotation.y=swing||0;tug.add(mesh);return mesh;
+    }
+    var chest=part(0,0,-0.18,2.30,1.02,2.52,hull,0);
+    chest.name='scavenger-chassis';
+    part(0,0.52,-0.57,1.29,0.33,1.20,iron,0);
+    part(0,0.54,0.42,1.29,0.10,0.21,amber,0);
+    part(-0.95,0.54,-0.09,0.50,0.15,1.25,primer,0);
+    part(0.9,0.56,0.09,0.50,0.18,0.91,plate,0);
+    for(var side=-1;side<=1;side+=2){
+      part(side*1.12,-0.13,1.14,0.61,0.49,2.55,side<0?primer:plate,side*0.17);
+      part(side*1.10,-0.12,2.38,0.82,0.48,0.56,iron,-side*0.39);
+      part(side*1.58,0,-0.66,0.73,0.70,1.42,iron,0);
+      part(side*1.58,0,-1.40,0.46,0.40,0.12,thrust,0);
+    }
+    var warning=part(0,0.13,1.12,0.54,0.50,0.38,amber,0);
+    warning.name='scavenger-warning';
+    return tug;
+  }
+  function scavengerYaw(w,phase) {
+    var du=-Math.sin(phase)*(w[2]+13),dv=Math.cos(phase)*(w[3]+11),c=Math.cos(w[5]),s=Math.sin(w[5]);
+    return Math.atan2(du*c-dv*s,du*s+dv*c);
+  }
+  function setScavengerVisual(d,on) {
+    if(on && !d.scavengerShell){
+      if(!scavengerModel)scavengerModel=makeScavengerBody();
+      d.scavengerShell=scavengerModel.clone(true);
+      d.scavengerLamp=d.scavengerShell.getObjectByName('scavenger-warning');
+      d.mesh.add(d.scavengerShell);
+    }
+    d.body.visible=d.ring.visible=d.core.visible=!on;
+    if(d.scavengerShell)d.scavengerShell.visible=on;
+    if(on)d.scavengerLamp.scale.setScalar(1);
+    else {d.core.scale.setScalar(1);d.mesh.rotation.z=0;}
+  }
   function scavengerPose(w, phase) {
     // An oblong pass along either side, crossing only beyond the ends of the wreck.
     var p=wreckPoint(w,Math.cos(phase)*(w[2]+13),Math.sin(phase)*(w[3]+11));
@@ -2365,11 +2410,12 @@
     return [p[0],Math.max(0,heightWreck(p[0],p[1]),wreckSolidTop(p[0],p[1],4))+10+(exposed?5:0),p[1],exposed];
   }
   function setScavenger(d,w,phase) {
-    d.wreck=w; d.wreckPhase=phase*2.1; d.core.material=scavGlow; d.ring.material=scavGlow;
+    d.wreck=w; d.wreckPhase=phase*2.1;setScavengerVisual(d,true);
+    d.mesh.rotation.y=scavengerYaw(w,d.wreckPhase);
     var p=scavengerPose(w,d.wreckPhase);d.mesh.position.set(p[0],p[1],p[2]);
   }
   function spawnDrone(d, around) {
-    d.wreck=null; d.core.material=droneCore; d.ring.material=droneCore;
+    d.wreck=null;setScavengerVisual(d,false);
     var a = Math.random() * 6.283, r = 45 + Math.random() * (SPAWN * SCALE - 45);
     var cx = Math.cos(a) * r, cz = Math.sin(a) * r;
     if (around) { r = Math.sqrt(Math.random()) * around.R * 0.7; cx = around.x + Math.cos(a) * r; cz = around.z + Math.sin(a) * r; } // gathered over a place
@@ -2418,14 +2464,15 @@
         var wp=d.mesh.position;
         wp.y=Math.max(wp.y,heightWreck(wp.x,wp.z)+6,wreckSolidTop(wp.x,wp.z,3)+6);
       }
-      d.mesh.rotation.y += dt * 1.2;
-      d.ring.rotation.x += dt * 2.1;
+      if(d.wreck){d.mesh.rotation.y=scavengerYaw(d.wreck,d.wreckPhase);d.mesh.rotation.z=0.12*Math.sin(d.wreckPhase);}
+      else {d.mesh.rotation.y+=dt*1.2;d.ring.rotation.x+=dt*2.1;}
+      var warning=d.wreck?d.scavengerLamp:d.core;
       if (canFire && inControl && !dead && d.mesh.position.distanceTo(shipPos) < 140) {
         d.fireT -= dt;
         // the core swells just before it fires
-        d.core.scale.setScalar(d.fireT < 0.45 ? 2.1 : 1);
+        warning.scale.setScalar(d.fireT < 0.45 ? 2.1 : 1);
         if (d.fireT <= 0) { if(arena!==3 || wreckCoverClear(d.mesh.position,shipPos))droneShoot(d); d.fireT = 2.4 + Math.random() * 1.8; }
-      } else d.core.scale.setScalar(1);
+      } else warning.scale.setScalar(1);
     }
   }
   // WHERE A SHOT MEETS YOU if you fly on as you are: the meeting time t solves |ship + v t - from| = shotSpeed t. Every
@@ -5589,7 +5636,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-wreck-sweep-9', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-wreck-tugs-10', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
