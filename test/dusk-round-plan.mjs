@@ -226,8 +226,8 @@ assert.ok(evaluate(`
 console.log('PASS: Lava core scope, core and gun sightlines, small batteries and later large fort preserved');
 
 Object.assign(context,{fbm:()=>0.5});
-evaluate([html.match(/^  var WRECKS = .*;$/m)[0],fn('wreckPoint'),fn('heightWreck'),fn('scavengerPose')].join('\n'));
-assert.ok(evaluate('heightWreck(-115,65)-heightWreck(-115,105)>25'));
+evaluate([html.match(/^  var WRECKS = .*;$/m)[0],html.match(/^  var WRECK_DEBRIS = .*;$/m)[0],...['wreckPoint','wreckGround','wreckRelief','heightWreck','scavengerPose'].map(fn)].join('\n'));
+assert.ok(evaluate('wreckRelief(WRECKS,-115,65)-wreckRelief(WRECKS,-115,105)>25'));
 assert.ok(evaluate(`
   WRECKS.slice(0,3).every(function(w){
     var up=0,down=0;
@@ -244,3 +244,12 @@ assert.ok(evaluate(`
   })
 `),'the three specialist routes cannot bunch together');
 console.log('PASS: one Wreck Field round, terrain-following cover routes and separate scavengers');
+
+assert.ok(evaluate(`
+  Array.from({length:70},(_,i)=>i-25).every(function(i) {
+    return [-8,0,8].every(function(o){return heightWreck(i+o,i-o)<14});
+  })
+`),'the broken capital leaves a clear approach corridor from the practice spawn');
+assert.ok(evaluate('heightWreck(53,-27)>48 && heightWreck(-27,53)>40'));
+assert.equal(evaluate('WRECK_DEBRIS.length'),18);
+assert.ok(evaluate('wreckGround(-159,145)+8<wreckGround(-98,145)'),'the off-axis basin changes the terrain silhouette');
