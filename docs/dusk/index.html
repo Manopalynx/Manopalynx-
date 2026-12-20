@@ -406,6 +406,21 @@
     for (i = 0; i < 4; i++) out[i] = sum > 0 ? out[i] / sum * rad : 0;
     return rad;
   }
+  function iceBatteryPads(o) {
+    var u = o.half + o.wallT * 0.5, v = o.half * 0.75;
+    var alongX = Math.abs(o.gx) > Math.abs(o.gz), sign = Math.sign(alongX ? o.gx : o.gz);
+    return [[u,-v],[u,v],[-u,v]].map(function (p) {
+      return alongX ? [sign*p[0],p[1]] : [p[1],sign*p[0]];
+    });
+  }
+  function markIceTrialBattery(layout, scale) {
+    // One small camp, first Ice chapter only. Do not touch the stronghold or later Ice layouts.
+    if (scale !== scaleOf(1)) return;
+    var post = layout.bases.find(function (o) { return o.guns === 3; });
+    if (!post) return;
+    post.wallH = 3;
+    post.openPads = iceBatteryPads(post);
+  }
   function iceLayout() {
     if (ICE_T_AT === SCALE) return ICE_T;
     ICE_T_AT = SCALE;
@@ -436,6 +451,7 @@
     var small = SCALE < 1.8 ? 3 : 5, tries = [[165, 1.0], [255, 0.95], [75, 1.05], [205, 1.15], [290, 0.9], [110, 1.15], [340, 1.15]];
     for (var t = 0; t < tries.length && L.bases.length < small + 1; t++) base(tries[t][0], L.rc * tries[t][1], 12, 3);
     // the bases sit on the ground as the territories leave it, so find that first, without them
+    markIceTrialBattery(L, SCALE);
     L.bases.forEach(function (b) { b.floor = Math.max(3, iceGroundNoBases(b.x, b.z)); }); // a camp on the lake stands on a platform of ice: its guns, like every ground unit, 2.5 or more clear of the water line
     return L;
   }
@@ -497,6 +513,10 @@
       var inWall = Math.max(ax, az) > o.half && Math.max(ax, az) < out;
       var gate = Math.abs(o.gx) > Math.abs(o.gz) ? (ax > o.half && Math.sign(dx) === Math.sign(o.gx) && az < o.gate) : (az > o.half && Math.sign(dz) === Math.sign(o.gz) && ax < o.gate);
       if (inWall && !gate) h = o.floor + o.wallH;
+      if (o.openPads) for (var j = 0; j < o.openPads.length; j++) {
+        var pad = o.openPads[j], d = Math.hypot(dx-pad[0], dz-pad[1]);
+        if (d < 7) h = Math.max(h, o.floor + 5.5 * (1 - smooth(3.7, 7, d)));
+      }
     }
     return h;
   }
@@ -3292,6 +3312,7 @@
       G.bases.forEach(function (o) {
         var spots = o.guns === 8 ? [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] : [[-0.6, -0.4], [0.6, -0.4], [0, 0.55]], step = o.half * 0.55;
         var first = inYard;
+        if (arena === 1 && o.openPads) { spots = o.openPads; step = 1; }
         if (isIceTrialOutpost(n, arena, o)) {
           spots = iceTurretSpots(o);
           step = 1;
@@ -5063,7 +5084,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-map-picker-1', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-ice-battery-1', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
