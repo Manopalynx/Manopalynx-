@@ -21,7 +21,7 @@ const context = createContext({
 });
 function evaluate(code) { return runInContext(code, context); }
 evaluate(['var activeRoundPlan = null;', 'function remaining() { return count; }',
-  ...['DUSK_OPENING_MIX','ICE_OPENING_MIX','LAVA_OPENING_MIX'].map(name=>html.match(new RegExp('^  var '+name+' = .*;$','m'))[0]),
+  ...['DUSK_OPENING_MIX','ICE_OPENING_MIX','LAVA_OPENING_MIX'].map(name=>html.match(new RegExp('^  var '+name+'[ ]*=.*;$','m'))[0]),
   'function startRound(n) { moves.push(n); }', 'function isBossRound(n) { return n % 5 === 0; }',
   ...['campaignRoundPlan', 'arenaForRound', 'checkRound', 'nextRound', 'choose'].map(fn)].join('\n'));
 
@@ -225,8 +225,9 @@ assert.ok(evaluate(`
 `),'each Lava wall mount can be hit from outside the yard');
 console.log('PASS: Lava core scope, core and gun sightlines, small batteries and later large fort preserved');
 
-Object.assign(context,{fbm:()=>0.5});
-evaluate([html.match(/^  var WRECKS = .*;$/m)[0],html.match(/^  var WRECK_DEBRIS = .*;$/m)[0],html.match(/^  var WRECK_RIDGES = .*;$/m)[0],...['wreckPoint','wreckGround','wreckRelief','heightWreck','scavengerPose'].map(fn)].join('\n'));
+evaluate(['hash','smooth','vnoise','fbm'].filter(n=>new RegExp('^  function '+n+'\\(','m').test(html)).map(fn).join('\n'));
+evaluate(['WRECKS','WRECK_DEBRIS','WRECK_RIDGES','WRECK_FRAME','WRECK_SPIRES','WRECK_POOLS'].map(n=>html.match(new RegExp('^  var '+n+'[ ]*=.*;$','m'))[0]).join('\n')+
+  '\nvar wreckSolids=[];'+['wreckPoint','wreckGround','wreckRelief','wreckTrench','wreckTerrain','wreckPoolRadius','heightWreck','wreckFuelAt','wreckSolidTop','scavengerPose'].map(fn).join('\n'));
 assert.ok(evaluate('wreckRelief(WRECKS,-115,65)-wreckRelief(WRECKS,-115,105)>25'));
 assert.ok(evaluate(`
   WRECKS.slice(0,3).every(function(w){
@@ -253,9 +254,9 @@ assert.ok(evaluate(`
 
 assert.equal(evaluate('WRECK_DEBRIS.length'),18);
 assert.ok(evaluate('wreckGround(-159,145)+8<wreckGround(-98,145)'),'the off-axis basin changes the terrain silhouette');
-const object = class { constructor(){this.position={set() {}};this.rotation={set() {}};this.children=[];} add(m){this.children.push(m);} };
-Object.assign(context,{THREE:{Group:object,Mesh:object,MeshStandardMaterial:object,MeshBasicMaterial:object,BoxGeometry:object,CylinderGeometry:object},scene:new object()});
-evaluate('var wreckProps,wreckSolids=[];'+fn('showWreckProps')+fn('wreckBlocked')+'showWreckProps(true);');
+const object = class { constructor(){this.position={set() {}};this.rotation={set() {}};this.scale={set() {}};this.children=[];} add(m){this.children.push(m);} };
+Object.assign(context,{THREE:{Group:object,Mesh:object,MeshStandardMaterial:object,MeshBasicMaterial:object,BoxGeometry:object,CylinderGeometry:object,CircleGeometry:object,RingGeometry:object},scene:new object()});
+evaluate('var wreckProps,wreckSolids=[];'+fn('showWreckProps')+fn('wreckBlocked')+fn('wreckCoverClear')+'showWreckProps(true);');
 assert.ok(evaluate('wreckProps.visible && wreckSolids.length>35'));
 assert.ok(evaluate('!wreckBlocked({x:89,y:29,z:89},{x:-56,y:29,z:-56},2)'),'straight approach and full hangar exit pass a ship-sized sweep');
 assert.ok(evaluate('wreckBlocked({x:-25,y:26,z:25},{x:28,y:26,z:-28},0)'),'port hull blocks a pursuer looking across the corridor');
@@ -280,3 +281,48 @@ assert.ok(evaluate('updateMissiles(0.06);missiles[0].life===0 && !missiles[0].me
 assert.ok(evaluate('missiles[0].life=4;missiles[0].age=0;missiles[0].mesh.visible=true;missiles[0].mesh.position=new V(24,32,24);updateMissiles(0.03);damageCount===1'),
   'a missile with a clear path still hits normally');
 console.log('PASS: actual missile update hits the wreck, not the player; clear paths still deal damage');
+
+assert.ok(evaluate(`
+  Array.from({length:213},(_,i)=>86-i*2).every(function(v){
+    var u=wreckTrench(v);
+    return [-9,0,9].every(function(off){
+      var p=wreckPoint(WRECK_FRAME,u+off,v), a={x:p[0],y:20,z:p[1]};
+      return heightWreck(p[0],p[1])<14 && !wreckBlocked(a,a,2) && !wreckFuelAt(p[0],5,p[1]);
+    });
+  })
+`),'the trench is continuously clear at low flight height, including the hangar exit');
+assert.ok(evaluate(`
+  [[-95,200],[-112,210],[-129,222],[140,-163],[147,-173],[154,-179]].every(function(q){
+    var p=wreckPoint(WRECK_FRAME,q[0],q[1]); return heightWreck(p[0],p[1])<20;
+  })
+`),'gaps remain between the tallest spires');
+assert.ok(evaluate(`
+  WRECKS.slice(0,6).every(function(w){
+    var h=heightWreck(w[0],w[1]);
+    for(var u of [-0.70,0,0.70])for(var v of [-15,0,15]){
+      var p=wreckPoint(w,u*w[2],v);
+      if(Math.abs(heightWreck(p[0],p[1])-h)>0.4)return false;
+    }
+    return true;
+  })
+`),'the whole low wreck footprint is level, not just its centre');
+assert.ok(evaluate(`
+  WRECK_POOLS.every(function(k){
+    var p=wreckPoint(WRECK_FRAME,k[0],k[1]), far=wreckPoint(WRECK_FRAME,k[0]+k[2]*1.12,k[1]);
+    return heightWreck(p[0],p[1])<5.3 && wreckFuelAt(p[0],6,p[1]) &&
+      !wreckFuelAt(p[0],10,p[1]) && !wreckFuelAt(far[0],6,far[1]);
+  })
+`),'fuel only affects a near-surface crossing inside a visible pool');
+console.log('PASS: continuous low trench, flyable spire gaps, seated wreck footprints, and bounded fuel hazard');
+evaluate('var wreckFuelCD=0, callouts=[];function banner(x){callouts.push(x);}' + fn('updateWreckFuel'));
+assert.ok(evaluate(`
+  var fp=wreckPoint(WRECK_FRAME,WRECK_POOLS[0][0],WRECK_POOLS[0][1]);
+  shipPos=new V(fp[0],6,fp[1]);damageCount=0;arena=3;
+  updateWreckFuel(0.1);updateWreckFuel(0.5);
+  var once=damageCount===1 && callouts[0]==='Fuel spill · climb';
+  shipPos.y=16;updateWreckFuel(2);
+  var clears=damageCount===1;
+  shipPos.y=6;arena=2;updateWreckFuel(2);
+  once && clears && damageCount===1
+`),'actual fuel hazard warns, has a cooldown, clears on climb, and never affects other maps');
+console.log('PASS: fuel damage cooldown, climb clearance, and arena isolation');
