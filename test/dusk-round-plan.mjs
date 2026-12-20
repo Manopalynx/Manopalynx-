@@ -139,7 +139,8 @@ console.log('PASS: tougher core, independent power lines, reset, and Ice outpost
 
 class V {
   constructor(x=0,y=0,z=0){Object.assign(this,{x,y,z});}
-  copy(p){Object.assign(this,{x:p.x,y:p.y,z:p.z});return this;}
+  set(x,y,z){Object.assign(this,{x,y,z});return this;}
+  copy(p){return this.set(p.x,p.y,p.z);}
   sub(p){this.x-=p.x;this.y-=p.y;this.z-=p.z;return this;}
   normalize(){const d=Math.hypot(this.x,this.y,this.z)||1;this.x/=d;this.y/=d;this.z/=d;return this;}
   distanceTo(p){return Math.hypot(this.x-p.x,this.y-p.y,this.z-p.z);}
@@ -511,7 +512,7 @@ console.log('PASS: one rearmed Salvage Stronghold on each regular Wreck Field ro
 
 evaluate(html.match(/^  var WRECK_CARRIER_PARTS=\[[\s\S]*?^  \];/m)[0]+[
   html.match(/^  var wreckCarrier=null,.*;$/m)[0],
-  fn('wreckCarrierShape'),fn('wreckCarrierSolid'),fn('wreckPlateDestination'),fn('strikeWreckCarrier'),fn('hitWreckCarrierHull'),fn('hitWreckCarrierVent'),fn('clearWreckEscorts'),'function updateWreckCarrierHud(){}'
+  fn('wreckCarrierShape'),fn('wreckCarrierSolid'),fn('wreckPlateDestination'),fn('strikeWreckCarrier'),fn('hitWreckCarrierHull'),fn('hitWreckCarrierVent'),fn('beginWreckCarrierCrash'),fn('stepWreckCarrierCrash'),fn('clearWreckEscorts'),'function updateWreckCarrierHud(){}'
 ].join('\n'));
 assert.ok(evaluate(`
   [0,1,2].every(i=>{
@@ -520,6 +521,7 @@ assert.ok(evaluate(`
   })
 `),'the falling slabs land clear of the central trench and far beyond the hangar');
 evaluate(`
+  V.prototype.set=function(x,y,z){this.x=x;this.y=y;this.z=z;return this;};
   var hitsArmour=0,hitsHull=0,scoreHits=0,shots=[];
   function damageWreckPlate(r,p,dmg,at){p.hp=Math.max(0,p.hp-dmg);hitsArmour++;return true;}
   var finishWreckHull=hitWreckCarrierHull;
@@ -529,7 +531,7 @@ evaluate(`
   var rPos=new V(0,60,0);
   function rigCarrier(){
     hitsArmour=hitsHull=scoreHits=0;
-    return {alive:true,hp:WRECK_CARRIER_HP,maxHp:WRECK_CARRIER_HP,yaw:0,group:{visible:true,position:rPos},
+    return {alive:true,hp:WRECK_CARRIER_HP,maxHp:WRECK_CARRIER_HP,yaw:0,beam:{visible:true},group:{visible:true,position:rPos,rotation:{x:0,z:0}},
       hulls:[wreckCarrierShape(rPos,9.2,6.1,23,0)],parts:WRECK_CARRIER_PARTS.map(q=>
       ({spec:q,hp:WRECK_PLATE_HP,ventHp:WRECK_VENT_HP,ventMat:{color:{set(){}}},
         armourPos:new V(q[0],60+q[1],q[2]),ventPos:new V(q[6],60+q[7],q[8])}))};
@@ -552,8 +554,15 @@ assert.ok(evaluate(`
 `),'overkill cannot damage a different section and a spent vent cannot absorb tracking');
 assert.ok(evaluate(`
   sternShot(5000);sternShot(5000);rightShot(5000);rightShot(5000);
-  !wreckCarrier.alive && remaining()===0 && scoreHits===1 && wreckCarrier.parts.every(p=>p.ventHp===0)
-`),'all three firing routes are real and ending the fight scores only once');
+  !wreckCarrier.alive && wreckCarrier.crash && wreckCarrier.group.visible && !wreckCarrier.beam.visible && remaining()===1 && scoreHits===0 && wreckCarrier.parts.every(p=>p.ventHp===0)
+`),'all three firing routes are real and the crash stays visible before round clear');
+assert.ok(evaluate(`
+  var before=wreckCarrier.group.position.z;
+  stepWreckCarrierCrash(wreckCarrier,0.9);
+  var moving=wreckCarrier.group.position.z>before && wreckCarrier.group.rotation.x>0;
+  for(var i=0;i<4;i++)if(wreckCarrier.crash)stepWreckCarrierCrash(wreckCarrier,0.9);
+  moving && !wreckCarrier.crash && remaining()===0 && scoreHits===1 && wreckCarrier.group.visible
+`),'carrier drifts forward, rolls into impact and awards victory once afterwards');
 
 const boltHullDamage=Number(html.match(/strike\(b\.prev, p, 1, (\d+)\)/)[1]);
 const fire=html.match(/shoot\(\); cool = ([^;]+)/)[1];
@@ -643,3 +652,20 @@ assert.ok(evaluate(`
     Math.hypot(start.x-end.x,start.y-end.y,start.z-end.z)<1e-7;
 `.replace('var WRECK_LIMIT','(function(){var WRECK_LIMIT')+'})()'),'patrol covers every quarter and clears terrain, wrecks and the arena edge');
 console.log('PASS: continuous carrier patrol, forward orientation and full footprint clearance');
+
+evaluate(fn('icLaunch')+fn('updateWreckCarrierFighters')+`
+  V.prototype.normalize=function(){var len=Math.hypot(this.x,this.y,this.z)||1;return this.set(this.x/len,this.y/len,this.z/len);};
+  var IC_HP=3,ics=Array.from({length:3},()=>({alive:false,pos:new V(),dir:new V(),g:{position:new V(),visible:false}}));
+`);
+assert.ok(evaluate(`
+  var r={fighterT:2.7,fightersSent:0,yaw:0};
+  updateWreckCarrierFighters(r,2.6);
+  var delayed=!ics[0].alive;
+  updateWreckCarrierFighters(r,0.2);
+  var left=ics[0].alive && ics[0].dir.x<0 && ics[0].mode===2 && !ics[1].alive;
+  updateWreckCarrierFighters(r,3.4);
+  var right=ics[1].alive && ics[1].dir.x>0 && ics[1].mode===2;
+  ics[0].alive=false;updateWreckCarrierFighters(r,100);
+  delayed&&left&&right&&!ics[0].alive&&!ics[2].alive&&r.fightersSent===2
+`),'two staged escort launches on opposite sides and no endless respawns');
+console.log('PASS: optional interceptor screen and one scored impact after the visible crash');
