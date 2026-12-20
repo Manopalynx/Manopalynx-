@@ -3777,7 +3777,7 @@
   try { best = parseInt(localStorage.getItem('small-world-best') || '0', 10) || 0; } catch (e) { best = 0; }
   function remaining() {
     var n = iceCore && iceCore.alive ? 1 : 0, i;
-    if (typeof wreckCarrier!=='undefined' && wreckCarrier && wreckCarrier.alive) return 1;
+    if (typeof wreckCarrier!=='undefined' && wreckCarrier && (wreckCarrier.alive || wreckCarrier.crash)) return 1;
     if (wallOn) return wallStanding(); // the wall's guns rebuild, so they are never what is left to do: its sections are
     for (i = 0; i < drones.length; i++) if (drones[i].alive) n++;
     for (i = 0; i < ground.length; i++) if (ground[i].alive && !wkTowerGun(ground[i])) n++; // the walker's tower guns rebuild, so they are never what is left to do
@@ -4343,7 +4343,7 @@
   }
   function resetWreckCarrier() {
     var r=wreckCarrier;if(!r)return;
-    r.alive=false;r.group.visible=false;r.beam.visible=false;clearWreckEscorts();updateWreckCarrierHud(r);r.parts.forEach(function(p){
+    r.alive=false;r.crash=null;r.group.visible=false;r.beam.visible=false;clearWreckEscorts();updateWreckCarrierHud(r);r.parts.forEach(function(p){
       if(p.collider){var n=wreckSolids.indexOf(p.collider);if(n>=0)wreckSolids.splice(n,1);}
       p.collider=null;p.state=0;p.mark.visible=false;p.drop.visible=false;
     });
@@ -4371,10 +4371,10 @@
   }
   function startWreckCarrier() {
     var r=ensureWreckCarrier();
-    r.alive=true;r.hp=r.maxHp;r.group.visible=true;r.age=0;r.cool=0.7;r.charge=0;r.fireN=0;r.beamHold=0;r.burst=0;r.burstT=0;r.port=2;
+    r.alive=true;r.crash=null;r.hp=r.maxHp;r.group.visible=true;r.group.rotation.x=r.group.rotation.z=0;r.age=0;r.cool=0.7;r.charge=0;r.fireN=0;r.beamHold=0;r.burst=0;r.burstT=0;r.port=2;
     r.lamps.forEach(function(l){l.scale.setScalar(1);l.material.color.set(0xffbc58);});
     r.parts.forEach(function(p){p.hp=p.maxHp;p.ventHp=WRECK_VENT_HP;p.ventMat.color.copy(p.ventColor);p.state=0;p.armour.visible=true;p.vent.visible=false;p.meter=-1;});
-    r.escortLaunched=0;r.escortT=1.6;
+    r.escortLaunched=0;r.escortT=1.6;r.fightersSent=0;r.fighterT=2.7;
     ensureDrones(4);
     wreckCarrierPose(r,0);updateWreckCarrierHud(r);
   }
@@ -4408,13 +4408,56 @@
     var r=wreckCarrier;
     if(!r||!r.alive)return false;
     r.hp=Math.max(0,r.hp-dmg);boom(at,r.hp===0);
-    if(!r.hp){
-      r.alive=false;r.group.visible=false;r.hulls=[];if(r.beam)r.beam.visible=false;clearWreckEscorts();updateWreckCarrierHud(r);
-      for(var i=0;i<shots.length;i++){shots[i].life=0;shots[i].mesh.visible=false;}
-      for(var j=0;j<4;j++)boom(wreckCarrierLocal(r,j*7-10,0,j*13-20),true);
-      sfx('capital',r.group.position);salvage(15);addScore('boss');checkRound();
-    }
+    if(!r.hp)beginWreckCarrierCrash(r);
     updateReadout();return true;
+  }
+  function beginWreckCarrierCrash(r) {
+    var p=r.group.position;
+    r.crash={t:0,spark:0,x:p.x,y:p.y,z:p.z,yaw:r.yaw};
+    r.alive=false;r.hulls=[];r.beam.visible=false;
+    clearWreckEscorts();icLeave();updateWreckCarrierHud(r);
+    for(var i=0;i<shots.length;i++){shots[i].life=0;shots[i].mesh.visible=false;}
+    boom(wreckCarrierLocal(r,0,2,-15),true);
+    sfx('capital',p);banner('Carrier going down',3.8);
+  }
+  function stepWreckCarrierCrash(r,dt) {
+    var w=r.crash, p=r.group.position;
+    w.t=Math.min(1,w.t+dt/3.6);
+    var t=w.t,u=1-Math.pow(1-t,1.5),travel=65*u, sn=Math.sin(w.yaw),cs=Math.cos(w.yaw);
+    var x=w.x+sn*travel,z=w.z+cs*travel;
+    // Follow the descent into actual terrain, including large pieces of wreckage along the skid.
+    var floor=0;
+    for(var k=-1;k<=1;k++){
+      var fx=x+sn*k*25,fz=z+cs*k*25;
+      floor=Math.max(floor,heightWreck(fx,fz),wreckSolidTop(fx,fz,13));
+    }
+    var landing=floor+12;
+    p.set(x,Math.max(landing,w.y+(landing-w.y)*t*t),z);
+    r.group.rotation.x=0.32*Math.sin(Math.PI*t)+0.09*t;
+    r.group.rotation.z=-0.26*t-0.14*Math.sin(Math.PI*t);
+    w.spark-=dt;
+    if(w.spark<=0&&t<1){
+      w.spark=0.28;
+      boom(wreckCarrierLocal(r,t<0.5?-7:7,1,-18+31*t),t>0.64);
+    }
+    if(t<1)return;
+    r.crash=null;
+    for(var j=0;j<5;j++)boom(wreckCarrierLocal(r,j*4-8,-4,j*12-23),true);
+    sfx('capital',p);salvage(15);addScore('boss');checkRound();updateReadout();
+  }
+  function updateWreckCarrierFighters(r,dt) {
+    if(r.fightersSent>=2)return;
+    r.fighterT-=dt;
+    if(r.fighterT>0)return;
+    var side=r.fightersSent===0?-1:1;
+    var at=wreckCarrierLocal(r,side*27,11,-7);
+    var escort=ics.find(function(ic){return !ic.alive;});
+    if(!escort || !icLaunch(at,side)){r.fighterT=0.75;return;}
+    // Launch outward on the flank, above the deck and clear of the moving carrier.
+    escort.dir.set(side*Math.cos(r.yaw),0.24,-side*Math.sin(r.yaw)).normalize();
+    escort.t=-0.65;escort.g.position.copy(at);
+    r.fightersSent++;r.fighterT=3.4;
+    sfx('raid',at);
   }
   function hitWreckCarrierVent(r,p,dmg,at) {
     // Each vent exposes one independent hull section. Overkill cannot spill into the other two.
@@ -4537,8 +4580,9 @@
       p.collider=wreckCarrierShape(p.to,q[3]*scale,q[4]*scale,q[5]*scale,-Math.PI/4);wreckSolids.push(p.collider);
       boom(p.to,true);sfx('capital',p.to);
     });
+    if(r.crash){stepWreckCarrierCrash(r,dt);return;}
     if(!r.alive || !inControl || dead){r.beam.visible=false;return;}
-    wreckCarrierPose(r,dt);updateWreckCarrierHud(r);updateWreckEscorts(r,dt);
+    wreckCarrierPose(r,dt);updateWreckCarrierHud(r);updateWreckEscorts(r,dt);updateWreckCarrierFighters(r,dt);
     if(r.beamHold>0){r.beamHold-=dt;if(r.beamHold<=0)r.beam.visible=false;}
     if(r.burst>0){
       r.burstT-=dt;
@@ -6007,7 +6051,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-wreck-carrier-16', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-wreck-carrier-17', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
