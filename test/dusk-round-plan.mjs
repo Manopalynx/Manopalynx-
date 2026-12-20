@@ -163,7 +163,7 @@ evaluate('updateIceStronghold(0.1); updateIceStronghold(1); updateIceStronghold(
 assert.equal(context.damageTaken,21,'staying on the line hits once per shot');
 console.log('PASS: exposure, healing, required core and dodgeable lance');
 
-assert.deepEqual(Array.from(html.matchAll(/data-map-round="(\d+)">([^<]+)/g),m=>[+m[1],m[2]]),[[1,'Dusk Hills'],[6,'Ice Field'],[11,'Lava Field'],[16,'Wreck Field'],[18,'Salvage Stronghold'],[19,'Wreck Sweep (R19)'],[20,'Salvage Carrier (R20)']]);
+assert.deepEqual(Array.from(html.matchAll(/data-map-round="(\d+)">([^<]+)/g),m=>[+m[1],m[2]]),[[1,'Dusk Hills'],[6,'Ice Field'],[11,'Lava Field'],[16,'Wreck Field'],[18,'Salvage Stronghold'],[19,'Wreck Sweep (R19)'],[20,'Salvage Carrier (R20)'],[21,'Storm Coast · Test Flight']]);
 Object.assign(context, {shownHull:0, score:0, tally:0, chain:0, bestScore:77, best:5, picking:true,
   turretsDownTold:true, dead:true, deadT:2, sinceHit:0, chOrder:[2], chapterHold:2, arenaHold:true, bossForce:'dread',
   shipPos:{set(){}}, fwdV:{},upV:{},yaw:0,pitch:0,bank:0,speed:0,basis(){},
@@ -171,7 +171,7 @@ Object.assign(context, {shownHull:0, score:0, tally:0, chain:0, bestScore:77, be
   player:{visible:false}, crossEl:{style:{}}, noteEl:{style:{}}, CH_NAMES:['Dusk Hills','Ice Field','Lava Field','Wreck Field'],
   maxHull:()=>100,maxShield:()=>25,PAD_H:6,up:{rapid:2},paintScore(){},resetUpgrades(){context.up.rapid=0}
 });
-evaluate(['var arena = 0;', 'function startRound(n) { moves.push(n); round=n; arena=arenaForRound(n,chapterArena(Math.floor((n-1)/5)),false); roundLive=true; activeRoundPlan=campaignRoundPlan(round,arena,null); }', fn('respawn'),fn('bankScore')].join('\n'));
+evaluate(['var arena = 0, coastPractice=false;', 'function startRound(n) { moves.push(n); round=n; arena=arenaForRound(n,chapterArena(Math.floor((n-1)/5)),false); roundLive=true; activeRoundPlan=campaignRoundPlan(round,arena,null); }', fn('respawn'),fn('bankScore')].join('\n'));
 for(const [n,where] of [[1,0],[6,1],[11,2],[16,3],[19,3]]) {
   evaluate('respawn('+n+');');
   assert.equal(context.round,n);
@@ -669,3 +669,24 @@ assert.ok(evaluate(`
   delayed&&left&&right&&!ics[0].alive&&!ics[2].alive&&r.fightersSent===2
 `),'two staged escort launches on opposite sides and no endless respawns');
 console.log('PASS: optional interceptor screen and one scored impact after the visible crash');
+
+evaluate(['coastFreeFlightPlan','coastShore','heightCoast','coastExposure','coastArchParts','coastBlocked'].map(fn).join('\n'));
+assert.ok(evaluate(`
+  var coastSolids=coastArchParts();
+  var p=coastFreeFlightPlan();
+  var approach={x:39,y:19,z:20}, exits={x:-115,y:19,z:20};
+  var beam={x:-110,y:19,z:49}, tip={x:39,y:19,z:49};
+  !p.boss && p.ships===0 && p.drones===0 && p.ground===0 && !p.isCleared() &&
+  !coastBlocked(approach,exits,3) && coastBlocked(beam,tip,2) &&
+  heightCoast(39,20)<0 && heightCoast(-120,20)<0 && heightCoast(110,126)>25 &&
+  coastExposure(-190,20)>3*coastExposure(39,20)
+`),'the preview stays peaceful; the selected approach clears the arch, loads the coast, and shelters the harbour');
+assert.ok(evaluate(`
+  var a={x:-59,y:20,z:20},b={x:-60,y:50,z:20};
+  wreckLiftFlight(a,b,coastSolids,heightCoast);
+  var noSnag=b.x===-60 && b.y>28 && b.y<36;
+  var across={x:-70,y:20,z:48},dst={x:-47,y:20,z:48};
+  wreckLiftFlight(across,dst,coastSolids,heightCoast);
+  noSnag && dst.x===-47 && dst.y>34
+`),'the arch roof limits a climb from under it, and brushing a pier lifts the ship without reversing it');
+console.log('PASS: isolated Storm Coast mode, clear ship-sized arch, physical pier and sheltered harbour');
