@@ -510,8 +510,8 @@ assert.ok(evaluate(`
 console.log('PASS: one rearmed Salvage Stronghold on each regular Wreck Field round');
 
 evaluate(html.match(/^  var WRECK_CARRIER_PARTS=\[[\s\S]*?^  \];/m)[0]+[
-  'var wreckCarrier=null, WRECK_CARRIER_HP=520, WRECK_PLATE_HP=135;',
-  fn('wreckCarrierShape'),fn('wreckCarrierSolid'),fn('wreckPlateDestination'),fn('strikeWreckCarrier'),fn('hitWreckCarrierHull'),fn('clearWreckEscorts'),'function updateWreckCarrierHud(){}'
+  html.match(/^  var wreckCarrier=null,.*;$/m)[0],
+  fn('wreckCarrierShape'),fn('wreckCarrierSolid'),fn('wreckPlateDestination'),fn('strikeWreckCarrier'),fn('hitWreckCarrierHull'),fn('hitWreckCarrierVent'),fn('clearWreckEscorts'),'function updateWreckCarrierHud(){}'
 ].join('\n'));
 assert.ok(evaluate(`
   [0,1,2].every(i=>{
@@ -527,31 +527,47 @@ evaluate(`
   function wreckCarrierLocal(r,x,y,z){return new V(x,y,z);}
   function addScore(k){if(k==='boss')scoreHits++;}
   var rPos=new V(0,60,0);
-  wreckCarrier={alive:true,hp:520,maxHp:520,yaw:0,group:{visible:true,position:rPos},hulls:[wreckCarrierShape(rPos,9.2,6.1,23,0)],parts:WRECK_CARRIER_PARTS.map(q=>
-    ({spec:q,hp:135,armourPos:new V(q[0],60+q[1],q[2]),ventPos:new V(q[6],60+q[7],q[8])}))};
+  function rigCarrier(){
+    hitsArmour=hitsHull=scoreHits=0;
+    return {alive:true,hp:WRECK_CARRIER_HP,maxHp:WRECK_CARRIER_HP,yaw:0,group:{visible:true,position:rPos},
+      hulls:[wreckCarrierShape(rPos,9.2,6.1,23,0)],parts:WRECK_CARRIER_PARTS.map(q=>
+      ({spec:q,hp:WRECK_PLATE_HP,ventHp:WRECK_VENT_HP,ventMat:{color:{set(){}}},
+        armourPos:new V(q[0],60+q[1],q[2]),ventPos:new V(q[6],60+q[7],q[8])}))};
+  }
+  wreckCarrier=rigCarrier();
   ground=[];fleet=[];drones=[];iceCore=null;wallOn=false;
 `);
 assert.ok(evaluate('remaining()===1'),'armour panels are not counted as separate enemies');
 assert.ok(evaluate(`
-  strikeWreckCarrier(new V(-35,61.5,4),new V(0,61.5,4),135);
-  hitsArmour===1 && hitsHull===0 && wreckCarrier.parts[0].hp===0 && wreckCarrier.hp===520
-`),'the near armour intercepts the shot before the vent');
+  function leftShot(d){return strikeWreckCarrier(new V(-35,61.5,4),new V(0,61.5,4),d);}
+  function rightShot(d){return strikeWreckCarrier(new V(35,61.5,4),new V(0,61.5,4),d);}
+  function sternShot(d){return strikeWreckCarrier(new V(0,61,-42),new V(0,61,-16),d);}
+  leftShot(5000);
+  hitsArmour===1 && hitsHull===0 && wreckCarrier.parts[0].hp===0 && wreckCarrier.hp===WRECK_CARRIER_HP
+`),'the near armour intercepts the shot without spilling into the vent');
 assert.ok(evaluate(`
-  strikeWreckCarrier(new V(-35,61.5,4),new V(0,61.5,4),100);
-  hitsHull===1 && wreckCarrier.hp===420 &&
-  strikeWreckCarrier(new V(35,61.5,4),new V(0,61.5,4),20) && hitsArmour===2 && wreckCarrier.hp===420
-`),'an opened side is damageable and remaining plates still protect their own sides');
+  leftShot(100);leftShot(5000);leftShot(5000);
+  wreckCarrier.parts[0].ventHp===0 && hitsHull===2 && wreckCarrier.hp===2*WRECK_VENT_HP &&
+  rightShot(20) && hitsArmour===2 && wreckCarrier.hp===2*WRECK_VENT_HP
+`),'overkill cannot damage a different section and a spent vent cannot absorb tracking');
 assert.ok(evaluate(`
-  strikeWreckCarrier(new V(0,61,-42),new V(0,61,-16),135);
-  hitsArmour===3 && wreckCarrier.parts[2].hp===0;
-  strikeWreckCarrier(new V(0,61,-42),new V(0,61,-16),100);
-  hitsHull===2 && wreckCarrier.hp===320
-`),'the stern opens a real independent firing route');
-assert.ok(evaluate(`
-  strikeWreckCarrier(new V(-35,61.5,4),new V(0,61.5,4),320);
-  !wreckCarrier.alive && remaining()===0 && scoreHits===1
-`),'one exposed vent is enough to finish the carrier and end the round');
-console.log('PASS: round 20 carrier only, armour precedence, distinct vents, clear landing sectors, and single completion');
+  sternShot(5000);sternShot(5000);rightShot(5000);rightShot(5000);
+  !wreckCarrier.alive && remaining()===0 && scoreHits===1 && wreckCarrier.parts.every(p=>p.ventHp===0)
+`),'all three firing routes are real and ending the fight scores only once');
+
+const boltHullDamage=Number(html.match(/strike\(b\.prev, p, 1, (\d+)\)/)[1]);
+const fire=html.match(/shoot\(\); cool = ([^;]+)/)[1];
+const damage=fn('dmgMul').match(/return ([^;]+);/)[1];
+const aimTime=evaluate(`
+  wreckCarrier=rigCarrier();
+  up.rapid=2;up.heavy=2;up.cannons=2;
+  var cadence=${fire};
+  var damagePerBolt=${boltHullDamage}*(${damage});
+  for(var i=0;i<Math.ceil(3/cadence);i++)for(var j=0;j<=up.cannons;j++)leftShot(damagePerBolt);
+  [wreckCarrier.hp,wreckCarrier.parts[0].ventHp,wreckCarrier.alive]
+`);
+assert.deepEqual(Array.from(aimTime),[720,0,true],'three seconds of perfect fire with a spread build wipes only one hull section');
+console.log('PASS: carrier survives upgraded burst; three independent vents share one hull bar');
 
 evaluate(fn('wreckCarrierBeamDistance')+fn('wreckCarrierPort'));
 assert.ok(evaluate(`
