@@ -765,22 +765,55 @@
   function height(x, z) { return arena === 1 ? heightIce(x, z) : arena === 2 ? heightLava(x, z) : arena === 3 ? heightWreck(x,z) : heightDusk(x, z); }
   var wreckProps, wreckSolids=[];
   // Intersect a swept segment with exactly the box used to draw the metal.
-  function wreckBlocked(a,b,pad) {
-    for(var i=0;i<wreckSolids.length;i++) {
-      var w=wreckSolids[i], ax=a.x-w.x, az=a.z-w.z, bx=b.x-w.x,bz=b.z-w.z;
-      var x=ax*w.c+az*w.s,y=a.y-w.y,z=-ax*w.s+az*w.c;
-      var dx=(bx-ax)*w.c+(bz-az)*w.s,dy=b.y-a.y,dz=-(bx-ax)*w.s+(bz-az)*w.c;
-      var lo=0,hi=1, outside=false;
-      for(var n=0;n<3;n++){
-        var q=n===0?x:n===1?y:z, v=n===0?dx:n===1?dy:dz, h=(n===0?w.u:n===1?w.h:w.v)+pad;
-        if(Math.abs(v)<0.00001){if(Math.abs(q)>h){outside=true;break;}continue;}
-        var t0=(-h-q)/v,t1=(h-q)/v;
-        lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));
-        if(lo>hi){outside=true;break;}
-      }
-      if(!outside)return true;
+  function wreckSolidHit(w,a,b,pad) {
+    var ax=a.x-w.x, az=a.z-w.z, bx=b.x-w.x,bz=b.z-w.z;
+    var x=ax*w.c+az*w.s,y=a.y-w.y,z=-ax*w.s+az*w.c;
+    var dx=(bx-ax)*w.c+(bz-az)*w.s,dy=b.y-a.y,dz=-(bx-ax)*w.s+(bz-az)*w.c;
+    var lo=0,hi=1;
+    for(var n=0;n<3;n++){
+      var q=n===0?x:n===1?y:z, v=n===0?dx:n===1?dy:dz, h=(n===0?w.u:n===1?w.h:w.v)+pad;
+      if(Math.abs(v)<0.00001){if(Math.abs(q)>h)return false;continue;}
+      var t0=(-h-q)/v,t1=(h-q)/v;
+      lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));
+      if(lo>hi)return false;
     }
+    return true;
+  }
+  function wreckBlocked(a,b,pad) {
+    for(var i=0;i<wreckSolids.length;i++)if(wreckSolidHit(wreckSolids[i],a,b,pad))return true;
     return false;
+  }
+  // Like terrain, move the ship over an obstruction without rewinding X/Z or spending its speed.
+  // A low flight already under the hangar roof stays under it if the player pitches upward.
+  function wreckLiftFlight(a,b) {
+    var pad=1.75, step=0.16, raised=false, floor=b.y;
+    for(var i=0;i<wreckSolids.length;i++){
+      var w=wreckSolids[i], low=w.y-w.h-pad-step;
+      if(w.roof && a.y<=low+step && b.y>low && low>heightWreck(b.x,b.z)+2 &&
+        wreckSolidHit(w,a,b,pad)){
+        b.y=low;
+      }
+    }
+    var high=b.y;
+    for(var i=0;i<wreckSolids.length;i++){
+      var w=wreckSolids[i];
+      if(wreckSolidHit(w,a,b,pad))high=Math.max(high,w.y+w.h+pad+step);
+    }
+    if(high>b.y){
+      // The top of a low panel can still be inside the next piece. Clear the resulting stack.
+      var p={x:a.x,y:high,z:a.z}, q={x:b.x,y:high,z:b.z};
+      for(var k=0;k<wreckSolids.length;k++){
+        var next=high;
+        for(var i=0;i<wreckSolids.length;i++){
+          var w=wreckSolids[i];
+          if(wreckSolidHit(w,p,q,pad))next=Math.max(next,w.y+w.h+pad+step);
+        }
+        if(next===high)break;
+        p.y=q.y=high=next;
+      }
+      b.y=high;raised=b.y>floor;
+    }
+    return raised;
   }
   function wreckSolidTop(x,z,pad) {
     var top=0;
@@ -828,10 +861,10 @@
         box(hangar,pipeU,foot+2.5,pipeV,7.3,1.0,8.1,rust,false);
         box(hangar,pipeU,foot+4.8,pipeV,3.5,1.2,1.6,lamp,false);
       });
-      function box(w,u,y,v,du,dy,dv,mat,solid) {
+      function box(w,u,y,v,du,dy,dv,mat,solid,roof) {
         var p=wreckPoint(w,u,v), m=new THREE.Mesh(new THREE.BoxGeometry(du,dy,dv),mat);
         m.position.set(p[0],y,p[1]);m.rotation.y=-w[5];wreckProps.add(m);
-        if(solid)wreckSolids.push({x:p[0],y:y,z:p[1],u:du/2,h:dy/2,v:dv/2,c:Math.cos(w[5]),s:Math.sin(w[5])});
+        if(solid)wreckSolids.push({x:p[0],y:y,z:p[1],u:du/2,h:dy/2,v:dv/2,c:Math.cos(w[5]),s:Math.sin(w[5]),roof:!!roof});
         return m;
       }
       // The first thing visible on the approach is the open hangar mouth, not a wall.
@@ -844,20 +877,20 @@
           if(v>-26)box(hangar,side*35,30,v,2,2.5,10,rust,false);
         }
       }
-      box(hangar,0,54,32,62,6,9,ivory,true);
-      box(hangar,0,55,-3,60,7,9,steel,true);
-      box(hangar,0,57,-40,67,7,11,ivory,true);
+      box(hangar,0,54,32,62,6,9,ivory,true,true);
+      box(hangar,0,55,-3,60,7,9,steel,true,true);
+      box(hangar,0,57,-40,67,7,11,ivory,true,true);
       box(hangar,0,50.7,36,43,0.7,1.4,lamp,false);
       // All three roof ribs land on real side structure; inset lips make an obvious hangar mouth.
       for(var sign=-1;sign<=1;sign+=2){
-        box(hangar,sign*28,45,32,7,15,8,dark,true);
-        box(hangar,sign*28,46,-3,7,16,8,dark,true);
-        box(hangar,sign*29,54,-40,8,12,10,steel,true);
+        box(hangar,sign*28,45,32,8.6,15,8.2,dark,true);
+        box(hangar,sign*28,46,-3,8.6,16,8.2,dark,true);
+        box(hangar,sign*29,54,-40,9.8,12,10.2,steel,true);
         box(hangar,sign*32,26,42,12,44,13,ivory,true);
         box(hangar,sign*25.9,29,42,0.8,9,3,rust,false);
         box(hangar,sign*25.4,30,42,0.5,4,1,lamp,false);
       }
-      box(hangar,0,52,13,58,2.4,31,steel,true);
+      box(hangar,0,51.8,13,57.4,2.4,31,steel,true,true);
       box(hangar,0,51,5,41,0.4,0.8,lamp,false);
       box(hangar,0,4.7,9,38,1.1,64,dark,false);
       for(var zMark=-46;zMark<46;zMark+=11)for(var mark=-1;mark<=1;mark+=2)
@@ -866,11 +899,23 @@
       box(hangar,-31,55,-38,18,12,24,dark,true);
       box(hangar,-31,64,-40,23,7,17,ivory,true);
       for(var i=0;i<5;i++)box(hangar,-39+i*4,64,-31.1,2.8,2.5,0.6,glass,false);
-      for(var i=0;i<3;i++) {
-        var u=20+i*10, at=wreckPoint(hangar,u,-64), eng=new THREE.Mesh(new THREE.CylinderGeometry(5.8,3.9,13,10,1,true),steel);
-        eng.position.set(at[0],28+i*6,at[1]);eng.rotation.order='YXZ';eng.rotation.set(Math.PI/2,-hangar[5],0);
+      // A closed radial profile includes both the outer cowling and the lip turned back into the nozzle.
+      // No open, single-sided cylinder or square block sticking through the silhouette.
+      var nozzleProfile=[[0,-5.9],[4.2,-5.9],[4.5,-4.2],[4.5,-0.6],[5.2,2.3],[5.8,4.8],[5.8,5.8],[4.65,5.8],[4.48,4.8],[4.02,2.9],[0,2.9]];
+      var nozzleGeo=new THREE.LatheGeometry(nozzleProfile.map(function(p){return new THREE.Vector2(p[0],p[1]);}),14);
+      var throatGeo=new THREE.CircleGeometry(3.98,14), bellAxis=new THREE.Vector3(-Math.SQRT1_2,0,-Math.SQRT1_2);
+      box(hangar,30,34,-57,36,27,6,dark,true);
+      for(var i=0;i<3;i++){
+        var u=19+i*11, y=27+i*7, v=-65, at=wreckPoint(hangar,u,v);
+        var eng=new THREE.Mesh(nozzleGeo,steel);
+        eng.position.set(at[0],y,at[1]);
+        eng.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),bellAxis);
         wreckProps.add(eng);
-        box(hangar,u,28+i*6,-60,8.5,8.5,8,dark,true);
+        var throat=new THREE.Mesh(throatGeo,dark);
+        throat.position.copy(eng.position).addScaledVector(bellAxis,2.94);
+        throat.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),bellAxis);
+        wreckProps.add(throat);
+        wreckSolids.push({x:at[0],y:y,z:at[1],u:5.2,h:5.2,v:5.8,c:Math.SQRT1_2,s:-Math.SQRT1_2});
       }
       // Small wrecks are visibly built, not terrain wrapped in stripes. Keep space between them.
       WRECKS.slice(0,6).forEach(function(w,i){
@@ -5372,7 +5417,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-wreck-badlands-3', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-wreck-flight-4', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
@@ -5503,7 +5548,7 @@
 
       var ground = Math.max(height(shipPos.x, shipPos.z), 0) + 1.7;
       if (shipPos.y < ground) { shipPos.y = ground; if (pitch < 0.08) pitch = Math.min(0.08, pitch + dt * 2.4); }
-      if(arena===3 && wreckBlocked(wreckShipFrom,shipPos,1.75) && !wreckBlocked(wreckShipFrom,wreckShipFrom,1.75)){shipPos.copy(wreckShipFrom);speed=Math.min(15,speed);}
+      if(arena===3 && wreckLiftFlight(wreckShipFrom,shipPos) && pitch<0.08) pitch=Math.min(0.08,pitch+dt*2.4);
       if (shipPos.y > 170) { shipPos.y = 170; if (pitch > 0) pitch = Math.max(0, pitch - dt * 2.4); }
 
       var yawRate = (yaw - yawBefore) / Math.max(dt, 0.001);
