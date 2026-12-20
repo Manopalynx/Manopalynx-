@@ -674,7 +674,7 @@
     var h = lavaGroundNoBases(x, z);
     return LAVA_T ? basesHeight(LAVA_T.bases, x, z, h) : h;
   }
-  // Wrecks are part of the terrain surface, so they give cover without invisible collision boxes.
+  // Wreck Field: bedrock and metal use separate surfaces so the hangar can have a roof and an open interior.
   var WRECKS = [[-115,65,57,15,35,-0.45],[125,-83,62,17,42,0.42],[85,133,49,14,34,-0.68],[-79,-144,47,13,29,0.85],[-234,-36,55,14,40,0.3],[232,107,47,14,36,-0.45],[53,-27,47,23,51,-0.785,1],[-27,53,47,23,42,-0.785,-1],[-172,-99,37,11,27,-0.35],[167,38,33,11,21,0.6]];
   var WRECK_DEBRIS = [[-57,15,10,5,5,0.7],[-79,39,13,4,8,-0.4],[58,-7,7,5,5,0.7],[85,-51,14,4,7,0.3],[-48,-75,12,5,6,0.7],[17,-70,23,7,12,-0.5],[36,-83,12,5,8,-0.7],[2,-94,11,4,5,0.6],[107,86,13,6,7,-0.3],[131,91,9,5,5,0.7],[-123,131,20,6,12,0.5],[-118,150,14,5,5,-0.7],[-178,74,15,5,6,0.6],[-102,-198,13,6,9,-0.7],[202,-105,19,6,11,0.8],[235,-73,12,5,8,0.4],[161,144,15,5,7,-0.3],[-224,148,17,7,8,0.5]];
   function wreckPoint(w, u, v) {
@@ -704,66 +704,83 @@
     }
     return bump;
   }
-  function heightWreck(x,z) { return wreckGround(x,z)+Math.max(wreckRelief(WRECKS,x,z),wreckRelief(WRECK_DEBRIS,x,z)); }
+  var WRECK_RIDGES = [[-158,-46,83,23,51,-0.93],[128,64,85,22,48,-0.58],[-46,-152,49,19,61,-0.83],[145,-151,69,20,52,-0.28],[176,185,63,23,46,0.82]];
+  function heightWreck(x,z) { return wreckGround(x,z)+wreckRelief(WRECK_RIDGES,x,z)*0.84+wreckRelief(WRECK_DEBRIS,x,z)*0.24; }
   function height(x, z) { return arena === 1 ? heightIce(x, z) : arena === 2 ? heightLava(x, z) : arena === 3 ? heightWreck(x,z) : heightDusk(x, z); }
-  var wreckProps;
+  var wreckProps, wreckSolids=[];
+  // Intersect a swept segment with exactly the box used to draw the metal.
+  function wreckBlocked(a,b,pad) {
+    for(var i=0;i<wreckSolids.length;i++) {
+      var w=wreckSolids[i], ax=a.x-w.x, az=a.z-w.z, bx=b.x-w.x,bz=b.z-w.z;
+      var x=ax*w.c+az*w.s,y=a.y-w.y,z=-ax*w.s+az*w.c;
+      var dx=(bx-ax)*w.c+(bz-az)*w.s,dy=b.y-a.y,dz=-(bx-ax)*w.s+(bz-az)*w.c;
+      var lo=0,hi=1, outside=false;
+      for(var n=0;n<3;n++){
+        var q=n===0?x:n===1?y:z, v=n===0?dx:n===1?dy:dz, h=(n===0?w.u:n===1?w.h:w.v)+pad;
+        if(Math.abs(v)<0.00001){if(Math.abs(q)>h){outside=true;break;}continue;}
+        var t0=(-h-q)/v,t1=(h-q)/v;
+        lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));
+        if(lo>hi){outside=true;break;}
+      }
+      if(!outside)return true;
+    }
+    return false;
+  }
   function showWreckProps(on) {
     if (!on) { if (wreckProps) wreckProps.visible=false; return; }
     if (!wreckProps) {
       wreckProps=new THREE.Group(); scene.add(wreckProps);
-      var plateA=new THREE.MeshStandardMaterial({color:0x87929a,metalness:0.25,roughness:0.75,side:THREE.DoubleSide});
-      var plateB=new THREE.MeshStandardMaterial({color:0x64646d,metalness:0.35,roughness:0.72,side:THREE.DoubleSide});
-      var black=new THREE.MeshStandardMaterial({color:0x22252c,roughness:0.88,side:THREE.DoubleSide});
-      var copper=new THREE.MeshStandardMaterial({color:0xb46540,roughness:0.85,side:THREE.DoubleSide});
-      var lamp=new THREE.MeshBasicMaterial({color:0xffce79,side:THREE.DoubleSide});
-      // Metal follows the same surface as physics. A torn deck or rib doesn't need a separate collision model.
-      function panel(w,u,v,du,dv,mat,raise) {
-        var geo=new THREE.PlaneGeometry(du,dv,Math.max(1,Math.ceil(du/3)),Math.max(1,Math.ceil(dv/3)));
-        var pos=geo.attributes.position;
-        for(var q=0;q<pos.count;q++) {
-          var p=wreckPoint(w,u+pos.getX(q),v+pos.getY(q));
-          pos.setXYZ(q,p[0],heightWreck(p[0],p[1])+raise,p[1]);
-        }
-        geo.computeVertexNormals();
-        wreckProps.add(new THREE.Mesh(geo,mat));
+      var steel=new THREE.MeshStandardMaterial({color:0x647879,metalness:0.22,roughness:0.8});
+      var ivory=new THREE.MeshStandardMaterial({color:0xc1b394,metalness:0.11,roughness:0.79});
+      var dark=new THREE.MeshStandardMaterial({color:0x2a3339,roughness:0.79});
+      var rust=new THREE.MeshStandardMaterial({color:0xa84c2c,roughness:0.88});
+      var lamp=new THREE.MeshBasicMaterial({color:0xffbd6b});
+      var glass=new THREE.MeshBasicMaterial({color:0x88ceca});
+      var hangar=[0,0,0,0,0,-Math.PI/4];
+      function box(w,u,y,v,du,dy,dv,mat,solid) {
+        var p=wreckPoint(w,u,v), m=new THREE.Mesh(new THREE.BoxGeometry(du,dy,dv),mat);
+        m.position.set(p[0],y,p[1]);m.rotation.y=-w[5];wreckProps.add(m);
+        if(solid)wreckSolids.push({x:p[0],y:y,z:p[1],u:du/2,h:dy/2,v:dv/2,c:Math.cos(w[5]),s:Math.sin(w[5])});
+        return m;
       }
-      WRECKS.forEach(function(w,i) {
-        var l=w[2],v=w[3];
-        for(var k=-2;k<=2;k++) {
-          var u=k*l*0.27, gap=2+(k===-1?2:0);
-          panel(w,u,-v*0.29,l*0.27-gap,v*0.49,k%2?plateA:plateB,0.68);
-          if(k!==1||w[6])panel(w,u,v*0.29,l*0.27-gap,v*0.49,k%2?plateB:plateA,0.72);
-          if(k!==2)panel(w,u+l*0.12,0,1.4,v*1.19,black,0.95);
+      // The first thing visible on the approach is the open hangar mouth, not a wall.
+      for(var side=-1;side<=1;side+=2){
+        box(hangar,side*29,22,13,9,42,66,steel,true);
+        box(hangar,side*30,31,-42,12,60,35,side<0?steel:ivory,true);
+        box(hangar,side*32,25,53,11,37,15,ivory,true);
+        for(var v=-52;v<=47;v+=13){
+          box(hangar,side*24.2,18,v,1.2,1.1,5,lamp,false);
+          if(v>-26)box(hangar,side*35,30,v,2,2.5,10,rust,false);
         }
-        panel(w,l*0.28,0,4,v*1.08,copper,1.03);
-        if(w[6]) {
-          var end=-w[6]*l*0.68;
-          for(var n=-2;n<=2;n++) {
-            panel(w,end+(n%2)*l*0.045,n*v*0.26,l*0.26,v*0.18,n%2?copper:black,1.20);
-            panel(w,end-w[6]*l*0.055,n*v*0.26,1.8,1.1,lamp,1.32);
-          }
-          if(w[6]===1) {
-            panel(w,l*0.20,0,l*0.23,v*0.78,black,1.02);
-            panel(w,l*0.22,0,2.8,v*0.74,lamp,1.27);
-          } else {
-            for(var d=-1;d<=1;d++) {
-              panel(w,-l*0.30,d*v*0.24,l*0.46,v*0.18,black,1.01);
-              panel(w,-l*0.48,d*v*0.24,4,v*0.18,copper,1.18);
-            }
-          }
-        } else panel(w,0,0,2.8,1.3,lamp,1.04);
+      }
+      box(hangar,0,54,32,62,6,9,ivory,true);
+      box(hangar,0,55,-3,60,7,9,steel,true);
+      box(hangar,0,57,-40,67,7,11,ivory,true);
+      box(hangar,0,50.7,36,43,0.7,1.4,lamp,false);
+      // Bridge on the port shoulder, and dark engine bells hanging off the severed aft.
+      box(hangar,-31,55,-38,18,12,24,dark,true);
+      box(hangar,-31,64,-40,23,7,17,ivory,true);
+      for(var i=0;i<5;i++)box(hangar,-39+i*4,64,-31.1,2.8,2.5,0.6,glass,false);
+      for(var i=0;i<3;i++) {
+        var u=20+i*10, at=wreckPoint(hangar,u,-64), eng=new THREE.Mesh(new THREE.CylinderGeometry(5.8,3.9,13,10,1,true),steel);
+        eng.position.set(at[0],28+i*6,at[1]);eng.rotation.order='YXZ';eng.rotation.set(Math.PI/2,-hangar[5],0);
+        wreckProps.add(eng);
+        box(hangar,u,28+i*6,-60,8.5,8.5,8,dark,true);
+      }
+      // Small wrecks are visibly built, not terrain wrapped in stripes. Keep space between them.
+      WRECKS.slice(0,6).forEach(function(w,i){
+        var y=heightWreck(w[0],w[1]), l=w[2];
+        box(w,0,y+6,0,l*1.40,12,14,steel,true);
+        box(w,-l*0.39,y+8,0,l*0.45,11,9,ivory,true);
+        box(w,l*0.13,y+15,2,l*0.29,9,12,dark,true);
+        box(w,l*0.13,y+15,8.2,l*0.22,2,0.8,glass,false);
+        box(w,l*0.30,y+5,i%2?9:-9,l*0.27,5,15,rust,true);
       });
       WRECK_DEBRIS.forEach(function(w,i) {
-        panel(w,0,-w[3]*0.15,w[2]*1.37,w[3]*1.03,i%3?plateB:copper,0.65);
-        panel(w,w[2]*0.26,0,1.4,w[3]*1.3,black,0.83);
+        var y=heightWreck(w[0],w[1]);
+        box(w,0,y+1.6,0,w[2]*1.02,3.2,w[3]*0.88,i%3?steel:rust,false);
+        box(w,5,y+0.9,3,w[2]*0.41,1.8,2,i%4?dark:ivory,false);
       });
-      // Small surface shards mark routes without adding invisible walls or new enemy clusters.
-      for(var i=0;i<36;i++){
-        var w=WRECK_DEBRIS[i%WRECK_DEBRIS.length], side=i%2?1:-1;
-        var p=wreckPoint(w,side*(w[2]+4+i%4),side*(w[3]+2+i%5));
-        var shard=[p[0],p[1],3,2,0,w[5]+i*0.4];
-        panel(shard,0,0,2+i%4,1+i%3,i%4?plateA:copper,0.37);
-      }
     }
     wreckProps.visible=true;
   }
@@ -922,9 +939,9 @@
       // tall rock is lighter than low rock: the basalt columns, the rift's rims and the crags read against the low black
       // ground (a first render of the lava's territories had them dark against dark); the walker's ground is mostly under 14
       stops: [[-30, 0x7a1e06], [0.5, 0x8a2a0a], [3, 0x2a1512], [14, 0x1c1a1e], [24, 0x3a3036], [45, 0x5a4c4e], [96, 0x7a6660]] },
-    { haze:0x40394c, zenith:0x111425, sun:0xffc99c, sky:0xb1bade, ground:0x66536d, hemiK:0.76, steep:0x242330, water:0x292131, glow:0x000000, solid:true,
-      warm:0xe3ae7b, wk:0.55, dir:[-0.55,0.39,-0.62], sunK:1.15, stars:0.6, giant:0xb6adc6, ring:0.35,
-      stops:[[-20,0x292538],[7,0x544b58],[15,0x3e414d],[29,0x666678],[52,0xa498a3]] }
+    { haze:0x635950, zenith:0x28313e, sun:0xffd3a2, sky:0xc3d4d0, ground:0x7e6152, hemiK:0.98, steep:0x302628, water:0x292131, glow:0x000000, solid:true,
+      warm:0xf0a36a, wk:0.66, dir:[-0.55,0.40,-0.62], sunK:1.45, stars:0.13, giant:0xb6adc6, ring:0.35,
+      stops:[[-20,0x302822],[7,0x615046],[15,0x71594b],[29,0x8f715b],[52,0xaa886a]] }
   ];
   var terrainGeo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
   terrainGeo.rotateX(-Math.PI / 2);
@@ -1002,7 +1019,7 @@
   // (Sam: "the boss battles still keep whatever looks best"), and in the ordinary rounds the place's look and the hour's
   // light blended ("every arena gets all times of day, that way it stays dynamic"): LOOK_MIX of the hour, the rest the
   // place. The lava itself, the sea, the ground's colours and what is steep never blend: they are the place.
-  var LOOK_MIX = [0, 0.4, 0.5, 0.32], LOOK_KEYS = ['haze', 'zenith', 'warm', 'sun', 'sky', 'ground', 'giant'], lookCache = {};
+  var LOOK_MIX = [0, 0.4, 0.5, 0.14], LOOK_KEYS = ['haze', 'zenith', 'warm', 'sun', 'sky', 'ground', 'giant'], lookCache = {};
   function blendLook(a, t) {
     var key = a + ':' + t;
     if (lookCache[key]) return lookCache[key];
@@ -1131,6 +1148,7 @@
   // the volcano grows and moves out with the arena, about the map's centre, so it keeps its shape and where its flank
   // meets the edge; the embers go with it. The far one beyond the dusk hills and the ice, the near one at the lava's rim.
   function placeVolcano() {
+    volcGroup.visible = embers.visible = arena !== 3;
     volcGroup.scale.setScalar(SCALE); embers.scale.setScalar(SCALE);
     volcGroup.position.copy(arena === 2 ? VOLC_NEAR : VOLC_FAR).multiplyScalar(SCALE); embers.position.copy(volcGroup.position);
   }
@@ -2199,7 +2217,8 @@
     hull = maxHull(); shield = samPractice ? maxShield() : 0; showShield();
     sinceHit = 99; chOrder = []; arenaHold = false; chapterHold = null; bossForce = null;
     picking = false; pickEl.style.display = 'none';
-    shipPos.set(46, PAD_H + 30, 46);
+    if (samPractice && practiceRound===16) shipPos.set(89, 29, 89);
+    else shipPos.set(46, PAD_H + 30, 46);
     yaw = Math.atan2(shipPos.x, shipPos.z); pitch = 0; bank = 0; speed = 24;
     basis();
     camera.position.copy(shipPos).addScaledVector(fwdV, -9.5).addScaledVector(upV, 2.6);
@@ -2221,7 +2240,7 @@
       var p = s.mesh.position;
       s.prev.copy(p);
       p.addScaledVector(s.vel, dt);
-      var gone = s.life <= 0;
+      var gone = s.life <= 0 || (arena===3 && wreckBlocked(s.prev,p,0));
       if (!gone && inControl && !dead && segDist2(shipPos, s.prev, p) < 5.5) { boom(p, false); damage(s.dmg); gone = true; }
       if (!gone && p.y < Math.max(height(p.x, p.z), 0)) gone = true;
       if (gone) { s.life = 0; s.mesh.visible = false; }
@@ -2388,6 +2407,7 @@
       var a = Math.random() * 6.283, r = 50 + Math.random() * (SPAWN * SCALE - 50);
       x = Math.cos(a) * r; z = Math.sin(a) * r; h = height(x, z);
       if (h < 2.5) continue;
+      if (arena===3) { gTmp.set(x,h+2,z); if(wreckBlocked(gTmp,gTmp,3))continue; }
       if (Math.abs(height(x + 3, z) - h) > 2.2 || Math.abs(height(x, z + 3) - h) > 2.2) continue;
       if (fx === null) { fx = x; fz = z; } // the first place that is rock and level, should nothing be clear of the others
       var clear = true;
@@ -2446,6 +2466,7 @@
     m.life = 7; m.age = 0; m.mesh.visible = true;
     boom(m.mesh.position, false); sfx('launch', m.mesh.position);
   }
+  var wreckMissileFrom=new THREE.Vector3();
   function updateMissiles(dt) {
     var any = false, near = Infinity;
     for (var i = 0; i < missiles.length; i++) {
@@ -2453,7 +2474,8 @@
       if (m.life <= 0) continue;
       m.life -= dt; m.age += dt;
       var p = m.mesh.position;
-      if (inControl && !dead && m.age > 0.35) {
+      if(arena===3)wreckMissileFrom.copy(p);
+      if (inControl && !dead && m.age > 0.35 && (arena!==3 || !wreckBlocked(p,shipPos,0))) {
         // it can only turn so fast: break hard across it late and it overshoots
         gTmp.copy(shipPos).sub(p).normalize();
         var ang = m.dir.angleTo(gTmp);
@@ -2462,6 +2484,7 @@
       p.addScaledVector(m.dir, 64 * dt);
       m.mesh.lookAt(gTmp.copy(p).add(m.dir));
       var gone = m.life <= 0;
+      if (!gone && arena===3 && wreckBlocked(wreckMissileFrom,p,0.25)) { boom(p,false); gone=true; }
       if (!gone && inControl && !dead && p.distanceToSquared(shipPos) < 8) { boom(p, true); damage(20); gone = true; }
       if (!gone && p.y < Math.max(height(p.x, p.z), 0)) { boom(p, false); gone = true; }
       if (gone) { m.life = 0; m.mesh.visible = false; } else { any = true; near = Math.min(near, p.distanceToSquared(shipPos)); }
@@ -2492,6 +2515,7 @@
       if (g.kind === 'lance') { updateLance(g, dt, dist); continue; }
       if (g.kind === 'crawl') updateCrawl(g, dt);
       if (dist > (g.kind === 'crawl' ? CRAWL_RANGE : g.type === 'sam' ? 210 : 125)) continue;
+      if (arena===3 && wreckBlocked(g.pos,shipPos,0))continue;
       g.pivot.lookAt(shipPos);
       if (g.type === 'flak' || g.kind === 'crawl') {
         if (g.burst > 0) {
@@ -3311,7 +3335,7 @@
   function wxApply() {
     var W = WX[wx], i;
     wxGlows(wx === 'fog');
-    scene.fog.density = (arena === 3 ? 0.00325 : WX_FOG) * W.fogK;
+    scene.fog.density = (arena === 3 ? 0.00205 : WX_FOG) * W.fogK;
     wxBase.hemiK = hemi.intensity * W.dim; hemi.intensity = wxBase.hemiK; sun.intensity *= W.dim;
     wxBase.haze.copy(scene.fog.color);
     wxVeil.material.color.copy(scene.fog.color); wxVeil.material.opacity = W.veil; wxVeil.visible = W.veil > 0;
@@ -3818,6 +3842,7 @@
   var stA = new THREE.Vector3(), stB = new THREE.Vector3(), stC = new THREE.Vector3(), CAP_BOX = [44, -10, 15, 13], GEN_AT = new THREE.Vector3(0, 0, 0);
   // something travelling a -> b this frame: did it hit? k scales damage to small targets, hullK to capital hulls
   function strike(a, b, k, hullK) {
+    if(arena===3 && wreckBlocked(a,b,0)){boom(a,false);return true;}
     var j;
     for (j = 0; j < ics.length; j++) {
       if (ics[j].alive && segDist2(ics[j].pos, a, b) < 16) { hitInterceptor(ics[j], k * dmgMul(), a); return true; }
@@ -5225,7 +5250,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-wreck-graveyard-1', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-wreck-flythrough-2', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
@@ -5300,6 +5325,7 @@
   startRound(1);
 
   // ---------- loop ----------
+  var wreckShipFrom=new THREE.Vector3();
   var last = performance.now(), time = 0;
   var orbit = 0.9;
   camera.position.set(70, 30, 70);
@@ -5348,12 +5374,14 @@
 
       speed += ((25 + f * 22) - speed) * (1 - Math.exp(-dt * 2.2));
       basis();
+      if(arena===3)wreckShipFrom.copy(shipPos);
       shipPos.addScaledVector(fwdV, speed * dt).addScaledVector(rightV, s * 15 * dt);
       // the storm's wind; never further out past the edge, where the ship is already turning itself home
       if (wind.x || wind.z) { var wo = (shipPos.x * wind.x + shipPos.z * wind.z) / Math.max(1, dc); if (dc < EDGE * SCALE || wo < 0) shipPos.addScaledVector(wind, dt); }
 
       var ground = Math.max(height(shipPos.x, shipPos.z), 0) + 1.7;
       if (shipPos.y < ground) { shipPos.y = ground; if (pitch < 0.08) pitch = Math.min(0.08, pitch + dt * 2.4); }
+      if(arena===3 && wreckBlocked(wreckShipFrom,shipPos,1.75) && !wreckBlocked(wreckShipFrom,wreckShipFrom,1.75)){shipPos.copy(wreckShipFrom);speed=Math.min(15,speed);}
       if (shipPos.y > 170) { shipPos.y = 170; if (pitch > 0) pitch = Math.max(0, pitch - dt * 2.4); }
 
       var yawRate = (yaw - yawBefore) / Math.max(dt, 0.001);
@@ -5366,7 +5394,9 @@
       player.rotation.set(pitch, yaw, bank);
 
       tmp.copy(shipPos).addScaledVector(fwdV, -9.5).addScaledVector(upV, 2.6);
+      if(arena===3 && wreckBlocked(shipPos,tmp,0.15))tmp.copy(shipPos).addScaledVector(fwdV,-1.4);
       camera.position.lerp(tmp, 1 - Math.exp(-dt * 11));
+      if(arena===3 && wreckBlocked(shipPos,camera.position,0.12))camera.position.copy(tmp);
       var cg = Math.max(height(camera.position.x, camera.position.z), 0) + 0.9;
       if (camera.position.y < cg) camera.position.y = cg;
       camera.rotation.set(pitch, yaw, 0);
