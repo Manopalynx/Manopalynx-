@@ -53,6 +53,23 @@
     font-size: 0.9rem; color: var(--ink-soft); text-align: right; line-height: 1.35;
     font-variant-numeric: tabular-nums;
   }
+  .carrier-hud[hidden] { display:none; }
+  .carrier-hud {
+    position:fixed; top:calc(114px + env(safe-area-inset-top, 0px));
+    left:50%; transform:translateX(-50%); width:min(390px,calc(100vw - 40px));
+    color:#fbecdc; pointer-events:none; padding:6px 10px 8px;
+    border-radius:9px; background:rgba(12,20,28,0.72); border:1px solid rgba(243,230,216,0.24);
+    font:600 12px/1.25 system-ui,sans-serif; text-shadow:0 1px 3px black;
+    box-sizing:border-box;
+  }
+  .carrier-hud .meter-label { display:flex; justify-content:space-between; gap:5px; font-variant-numeric:tabular-nums; }
+  .carrier-hud .meter-track { display:block; height:5px; margin-top:3px; border-radius:8px; overflow:hidden; background:#3d3940; }
+  .carrier-hud .meter-track i { display:block; width:100%; height:100%; background:#ffc35e; transition:width 0.14s linear; }
+  .carrier-hud .carrier-main .meter-track { height:7px; }
+  .carrier-hud .carrier-main i { background:#67edda; }
+  .carrier-hud .carrier-plates { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:5px; }
+  .carrier-hud .opened { color:#79ffe6; }
+  @media (orientation:landscape) { .carrier-hud { top:calc(49px + env(safe-area-inset-top,0px)); width:min(310px,42vw); } }
   .hint {
     font-size: 1rem; color: var(--ink);
     transition: opacity 1.2s ease;
@@ -270,6 +287,14 @@
   <span class="place">A small world at dusk</span>
   <span class="readout" id="readout"></span>
 </div>
+<section id="carrierHud" class="carrier-hud" hidden aria-label="Salvage carrier condition">
+  <div class="carrier-main"><span class="meter-label">Salvage carrier hull <b id="carrierHullLabel">100%</b></span><span class="meter-track"><i id="carrierHullFill" role="meter" aria-label="Carrier hull" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></i></span></div>
+  <div class="carrier-plates">
+    <div><span class="meter-label">Port <b id="carrierP0Label">100%</b></span><span class="meter-track"><i id="carrierP0Fill" role="meter" aria-label="Port armour" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></i></span></div>
+    <div><span class="meter-label">Starboard <b id="carrierP1Label">100%</b></span><span class="meter-track"><i id="carrierP1Fill" role="meter" aria-label="Starboard armour" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></i></span></div>
+    <div><span class="meter-label">Stern <b id="carrierP2Label">100%</b></span><span class="meter-track"><i id="carrierP2Fill" role="meter" aria-label="Stern armour" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></i></span></div>
+  </div>
+</section>
 <div class="hud hud-bottom">
   <span class="hint" id="hint"></span>
 </div>
@@ -2069,7 +2094,8 @@
   function updateReadout() {
     if(wreckCarrier && wreckCarrier.alive){
       var plates=wreckCarrier.parts.filter(function(p){return p.hp>0;}).length;
-      readoutEl.innerHTML='Round '+round+'<br>Salvage carrier '+Math.ceil(100*wreckCarrier.hp/wreckCarrier.maxHp)+'%<br>Armour '+plates+'/3';
+      readoutEl.innerHTML='Round '+round+'<br>Armour '+plates+'/3';
+      updateWreckCarrierHud(wreckCarrier);
       return;
     }
     if (bossF && bossF.gone <= 0) {
@@ -4227,7 +4253,7 @@
     return true;
   }
   // Wreck Field boss. The three destructible armour slabs reveal large vents and land as traversable cover.
-  var wreckCarrier=null, WRECK_CARRIER_HP=520, WRECK_PLATE_HP=135;
+  var wreckCarrier=null, WRECK_CARRIER_HP=520, WRECK_PLATE_HP=135, WRECK_CARRIER_SCALE=1.75;
   // x,y,z then half extents, vent x,y,z, and the slab's landing position in Wreck coordinates.
   var WRECK_CARRIER_PARTS=[
     [-16.4,0,4,7.4,6.9,16.0,-11.5,1.5,4,-84,-186],
@@ -4235,11 +4261,28 @@
     [0,0,-26,14.7,6.1,5.4,0,1,-21,57,-266]
   ];
   function wreckCarrierLocal(r,x,y,z) {
+    var sc=r.scale||1;x*=sc;y*=sc;z*=sc;
     var c=Math.cos(r.yaw), s=Math.sin(r.yaw);
     return new THREE.Vector3(r.group.position.x+c*x+s*z,r.group.position.y+y,r.group.position.z-s*x+c*z);
   }
   function wreckCarrierShape(p,u,h,v,yaw) {
     return {x:p.x,y:p.y,z:p.z,u:u,h:h,v:v,c:Math.cos(yaw),s:-Math.sin(yaw)};
+  }
+  function wreckCarrierSolid(r,p,u,h,v) {
+    var sc=r.scale||1;return wreckCarrierShape(p,u*sc,h*sc,v*sc,r.yaw);
+  }
+  function updateWreckCarrierHud(r) {
+    var hud=document.getElementById('carrierHud');
+    if(!hud)return;
+    hud.hidden=!r || !r.alive;
+    if(hud.hidden)return;
+    function meter(id,hp,max,plate){
+      var fill=document.getElementById(id+'Fill'), label=document.getElementById(id+'Label'),n=Math.ceil(100*hp/max);
+      fill.style.width=n+'%';fill.setAttribute('aria-valuenow',n);
+      label.textContent=plate&&hp<=0?'Open':n+'%';label.classList.toggle('opened',plate&&hp<=0);
+    }
+    meter('carrierHull',r.hp,r.maxHp,false);
+    r.parts.forEach(function(p,i){meter('carrierP'+i,p.hp,p.maxHp,true);});
   }
   function ensureWreckCarrier() {
     if(wreckCarrier)return wreckCarrier;
@@ -4264,7 +4307,18 @@
     box(g,9.2,-2,-16,4.0,6.3,8.0,iron);
     var lens=box(g,0,1,31,5.8,3.1,1.4,amber);
     lens.material=amber.clone();
-    var r={group:g,lens:lens,alive:false,hulls:[],parts:[],hp:0,maxHp:WRECK_CARRIER_HP};
+    box(g,0,7.5,2,42.6,2.2,4.2,iron);
+    var ports=[[-22.7,7.6,2],[22.7,7.6,2],[0,1,32],[0,6,-32.2]];
+    var lamps=ports.map(function(p,i){
+      if(i===2)return lens;
+      var n=box(g,p[0],p[1],p[2],i<2?3.4:5.2,2.8,3.7,amber);
+      n.material=amber.clone();return n;
+    });
+    var beam=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,8),new THREE.MeshBasicMaterial({color:0xffb66b,transparent:true,opacity:0.65,depthWrite:false}));
+    beam.visible=false;scene.add(beam);
+    g.scale.setScalar(WRECK_CARRIER_SCALE);
+    var r={group:g,lens:lens,ports:ports,lamps:lamps,beam:beam,dir:new THREE.Vector3(),tip:new THREE.Vector3(),
+      scale:WRECK_CARRIER_SCALE,alive:false,hulls:[],parts:[],hp:0,maxHp:WRECK_CARRIER_HP};
     WRECK_CARRIER_PARTS.forEach(function(q,i){
       var armour=new THREE.Group(),drop=new THREE.Group(),vent=new THREE.Group();
       var dims=[q[3]*2,q[4]*2,q[5]*2],out=i===0?-1:1;
@@ -4290,19 +4344,19 @@
       warn.rotation.x=-Math.PI/2;
       var p={spec:q,armour:armour,vent:vent,drop:drop,mark:warn,hp:0,maxHp:WRECK_PLATE_HP,
         armourPos:new THREE.Vector3(),ventPos:new THREE.Vector3(),from:new THREE.Vector3(),to:new THREE.Vector3(),state:0,t:0,collider:null};
-      drop.visible=warn.visible=false;scene.add(drop,warn);r.parts.push(p);
+      drop.scale.setScalar(WRECK_CARRIER_SCALE);drop.visible=warn.visible=false;scene.add(drop,warn);r.parts.push(p);
     });
     var geo=new THREE.BoxGeometry(0.78,0.78,5.1),boltMat=new THREE.MeshBasicMaterial({color:0xff9a62,fog:false});
-    for(var i=0;i<24;i++){
+    for(var i=0;i<44;i++){
       var m=new THREE.Mesh(geo,boltMat);m.visible=false;scene.add(m);
-      shots.push({mesh:m,vel:new THREE.Vector3(),prev:new THREE.Vector3(),life:0,kind:8,dmg:13,wreckShot:true});
+      shots.push({mesh:m,vel:new THREE.Vector3(),prev:new THREE.Vector3(),life:0,kind:8,dmg:16,wreckShot:true});
     }
     g.visible=false;scene.add(g);wreckCarrier=r;
     return r;
   }
   function resetWreckCarrier() {
     var r=wreckCarrier;if(!r)return;
-    r.alive=false;r.group.visible=false;r.parts.forEach(function(p){
+    r.alive=false;r.group.visible=false;r.beam.visible=false;updateWreckCarrierHud(r);r.parts.forEach(function(p){
       if(p.collider){var n=wreckSolids.indexOf(p.collider);if(n>=0)wreckSolids.splice(n,1);}
       p.collider=null;p.state=0;p.mark.visible=false;p.drop.visible=false;
     });
@@ -4313,41 +4367,43 @@
     var wave=r.age*0.15,pt=wreckPoint(WRECK_FRAME,34+45*Math.sin(wave),-211+26*Math.sin(wave*0.79));
     r.yaw=Math.PI/4+0.31*Math.sin(wave*0.75);
     r.group.rotation.y=r.yaw;
-    r.group.position.set(pt[0],61+Math.sin(wave*1.2)*5,pt[1]);
-    r.hulls=[wreckCarrierShape(r.group.position,9.2,6.1,23,r.yaw)];
+    r.group.position.set(pt[0],66+Math.sin(wave*1.2)*5,pt[1]);
+    r.hulls=[wreckCarrierSolid(r,r.group.position,9.2,6.1,23)];
     r.parts.forEach(function(p){
       var q=p.spec;
       p.armourPos.copy(wreckCarrierLocal(r,q[0],q[1],q[2]));
       p.ventPos.copy(wreckCarrierLocal(r,q[6],q[7],q[8]));
-      if(p.hp>0)r.hulls.push(wreckCarrierShape(p.armourPos,q[3],q[4],q[5],r.yaw));
+      if(p.hp>0)r.hulls.push(wreckCarrierSolid(r,p.armourPos,q[3],q[4],q[5]));
     });
   }
   function startWreckCarrier() {
     var r=ensureWreckCarrier();
-    r.alive=true;r.hp=r.maxHp;r.group.visible=true;r.age=0;r.cool=2.9;r.charge=0;
+    r.alive=true;r.hp=r.maxHp;r.group.visible=true;r.age=0;r.cool=1.15;r.charge=0;r.fireN=0;r.beamHold=0;r.burst=0;r.burstT=0;r.port=2;
+    r.lamps.forEach(function(l){l.scale.setScalar(1);l.material.color.set(0xffbc58);});
     r.parts.forEach(function(p){p.hp=p.maxHp;p.state=0;p.armour.visible=true;p.vent.visible=false;});
     wreckCarrierPose(r,0);
   }
-  function wreckPlateDestination(spec) {
+  function wreckPlateDestination(spec,scale) {
+    scale=scale||1;
     var center=wreckPoint(WRECK_FRAME,spec[9],spec[10]);
     // Sit in the contours rather than hover on the highest corner; the trough itself remains untouched.
     var floor=heightWreck(center[0],center[1]);
     var soil=0;
     for(var i=-1;i<=1;i+=2)for(var j=-1;j<=1;j+=2){
-      var c=wreckPoint(WRECK_FRAME,spec[9]+i*spec[3]*0.75,spec[10]+j*spec[5]*0.75);
+      var c=wreckPoint(WRECK_FRAME,spec[9]+i*spec[3]*scale*0.75,spec[10]+j*spec[5]*scale*0.75);
       soil+=heightWreck(c[0],c[1])*0.25;
     }
-    return [center[0],Math.min(floor,soil)+spec[4]-0.9,center[1]];
+    return [center[0],Math.min(floor,soil)+spec[4]*scale-0.9,center[1]];
   }
   function damageWreckPlate(r,p,dmg,at) {
     p.hp=Math.max(0,p.hp-dmg);
     if(p.hp>0){boom(at,false);return true;}
     p.armour.visible=false;p.vent.visible=true;p.state=1;p.t=0;
     p.from.copy(p.armourPos);p.drop.position.copy(p.from);p.drop.visible=true;p.drop.rotation.set(0,r.yaw,0);
-    var dest=wreckPlateDestination(p.spec);
+    var dest=wreckPlateDestination(p.spec,r.scale);
     p.to.set(dest[0],dest[1],dest[2]);p.startYaw=r.yaw;
     p.mark.position.set(dest[0],heightWreck(dest[0],dest[2])+0.7,dest[2]);
-    p.mark.scale.setScalar(Math.max(p.spec[3],p.spec[5])+4);p.mark.visible=true;
+    p.mark.scale.setScalar(Math.max(p.spec[3],p.spec[5])*(r.scale||1)+4);p.mark.visible=true;
     wreckCarrierPose(r,0);
     boom(p.from,true);sfx('capital',p.from);
     banner('Armour off · Cyan vent open',2.4);updateReadout();
@@ -4358,7 +4414,7 @@
     if(!r||!r.alive)return false;
     r.hp=Math.max(0,r.hp-dmg);boom(at,r.hp===0);
     if(!r.hp){
-      r.alive=false;r.group.visible=false;r.hulls=[];
+      r.alive=false;r.group.visible=false;r.hulls=[];if(r.beam)r.beam.visible=false;updateWreckCarrierHud(r);
       for(var i=0;i<shots.length;i++)if(shots[i].wreckShot){shots[i].life=0;shots[i].mesh.visible=false;}
       for(var j=0;j<4;j++)boom(wreckCarrierLocal(r,j*7-10,0,j*13-20),true);
       sfx('capital',r.group.position);salvage(15);addScore('boss');checkRound();
@@ -4369,8 +4425,8 @@
     var r=wreckCarrier, first=wreckSolidEnter(r.hulls[0],a,b,0), choice=null,vent=false;
     for(var i=0;i<r.parts.length;i++){
       var p=r.parts[i], q=p.spec, ts;
-      if(p.hp>0)ts=wreckSolidEnter(wreckCarrierShape(p.armourPos,q[3],q[4],q[5],r.yaw),a,b,0);
-      else ts=wreckSolidEnter(wreckCarrierShape(p.ventPos,i<2?2.9:11.2,i<2?3.4:3.2,i<2?9.0:3.4,r.yaw),a,b,0);
+      if(p.hp>0)ts=wreckSolidEnter(wreckCarrierSolid(r,p.armourPos,q[3],q[4],q[5]),a,b,0);
+      else ts=wreckSolidEnter(wreckCarrierSolid(r,p.ventPos,i<2?2.9:11.2,i<2?3.4:3.2,i<2?9.0:3.4),a,b,0);
       if(ts<first){first=ts;choice=p;vent=p.hp<=0;}
     }
     if(choice)return vent ? hitWreckCarrierHull(dmg,a) : damageWreckPlate(r,choice,dmg,a);
@@ -4380,18 +4436,50 @@
   function wreckCarrierBlocks(a,b,pad) {
     return wreckCarrier && wreckCarrier.alive && wreckCarrier.hulls.some(function(w){return wreckSolidHit(w,a,b,pad);});
   }
+  function wreckCarrierPort(r,target) {
+    var dx=target.x-r.group.position.x,dz=target.z-r.group.position.z,c=Math.cos(r.yaw),s=Math.sin(r.yaw);
+    var x=dx*c-dz*s,z=dx*s+dz*c;
+    return Math.abs(x)>Math.abs(z)*0.71 ? (x<0?0:1) : (z>=0?2:3);
+  }
+  function wreckCarrierMuzzle(r) {
+    var p=r.ports[r.port];return wreckCarrierLocal(r,p[0],p[1],p[2]);
+  }
   function wreckCarrierVolley(r) {
-    var from=wreckCarrierLocal(r,0,1,31.7);
-    if(!wreckCoverClear(from,shipPos))return;
-    var dir=shipPos.clone().sub(from).normalize(), n=r.hp<r.maxHp*0.42?5:3;
+    r.port=wreckCarrierPort(r,shipPos);
+    var from=wreckCarrierMuzzle(r);
+    if(!wreckCoverClear(from,shipPos))return 0;
+    var aim=new THREE.Vector3();
+    // Same predictive aim used by the rest of this arcade game; fan gives space to dodge between bolts.
+    leadAt(from,107,aim);
+    var dir=aim.sub(from).normalize(), n=r.hp<r.maxHp*0.45?7:5, made=0;
     for(var j=0;j<n;j++){
       var sh=shots.find(function(s){return s.wreckShot&&s.life<=0;});
       if(!sh)break;
+      var skew=j-(n-1)/2;
       sh.mesh.position.copy(from);sh.prev.copy(from);
-      sh.vel.copy(dir).applyAxisAngle(new THREE.Vector3(0,1,0),(j-(n-1)/2)*0.115).multiplyScalar(89);
-      sh.mesh.lookAt(from.clone().add(sh.vel));sh.life=3.4;sh.mesh.visible=true;
+      sh.vel.copy(dir).applyAxisAngle(new THREE.Vector3(0,1,0),skew*0.084);
+      sh.vel.y+=j%2 ? 0.033 : -0.012;
+      sh.vel.normalize().multiplyScalar(107);
+      sh.mesh.lookAt(from.clone().add(sh.vel));sh.life=3.35;sh.mesh.visible=true;made++;
     }
-    sfx('flak',from);
+    sfx('flak',from);return made;
+  }
+  function wreckCarrierBeamDistance(from,dir,dist) {
+    var end={x:from.x+dir.x*dist,y:from.y+dir.y*dist,z:from.z+dir.z*dist},limit=dist;
+    for(var i=0;i<wreckSolids.length;i++)limit=Math.min(limit,dist*wreckSolidEnter(wreckSolids[i],from,end,0));
+    for(var k=2;k<limit;k+=2){
+      var xx=from.x+dir.x*k,zz=from.z+dir.z*k;
+      if(from.y+dir.y*k<=heightWreck(xx,zz))return Math.max(0,k-1.5);
+    }
+    return limit;
+  }
+  function drawCarrierBeam(r,from,distance,hot) {
+    r.beam.visible=distance>0;
+    r.beam.position.copy(from).addScaledVector(r.dir,distance*0.5);
+    r.beam.scale.set(hot?1.23:0.28,distance,hot?1.23:0.28);
+    r.beam.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),r.dir);
+    r.beam.material.color.set(hot?0xffeee3:0xff784c);
+    r.beam.material.opacity=hot?0.94:0.77;
   }
   function updateWreckCarrier(dt) {
     var r=wreckCarrier;if(!r)return;
@@ -4405,21 +4493,48 @@
       p.mark.material.opacity=0.42+0.32*Math.sin(t*Math.PI*5)*Math.sin(t*Math.PI*5);
       if(t<1)return;
       p.state=2;p.mark.visible=false;p.drop.position.copy(p.to);p.drop.rotation.set(0,-Math.PI/4,0);
-      p.collider=wreckCarrierShape(p.to,q[3],q[4],q[5],-Math.PI/4);wreckSolids.push(p.collider);
+      var scale=r.scale||1;
+      p.collider=wreckCarrierShape(p.to,q[3]*scale,q[4]*scale,q[5]*scale,-Math.PI/4);wreckSolids.push(p.collider);
       boom(p.to,true);sfx('capital',p.to);
     });
-    if(!r.alive || !inControl || dead)return;
+    if(!r.alive || !inControl || dead){r.beam.visible=false;return;}
     wreckCarrierPose(r,dt);
+    if(r.beamHold>0){r.beamHold-=dt;if(r.beamHold<=0)r.beam.visible=false;}
+    if(r.burst>0){
+      r.burstT-=dt;
+      if(r.burstT<=0){
+        wreckCarrierVolley(r);r.burst--;r.burstT=0.35;
+        if(!r.burst)r.cool=r.hp<r.maxHp*0.45?1.0:1.55;
+      }
+      return;
+    }
     if(r.charge>0){
+      if(r.charge>0.40)r.port=wreckCarrierPort(r,shipPos);
+      var from=wreckCarrierMuzzle(r), isBeam=r.pattern===1;
+      if(r.charge>0.40)r.dir.copy(shipPos).sub(from).normalize();
       r.charge-=dt;
-      r.lens.material.color.set(r.charge>0.32 ? 0xffb660 : 0xffffff);
-      r.lens.scale.setScalar(1.1+0.34*Math.sin(r.charge*20)**2);
-      if(r.charge<=0){wreckCarrierVolley(r);r.cool=r.hp<r.maxHp*0.42?2.5:3.6;r.lens.scale.setScalar(1);r.lens.material.color.set(0xffbc58);}
-    }else{
-      r.cool-=dt;
-      if(r.cool<=0 && r.group.position.distanceToSquared(shipPos)<205*205){r.charge=1.12;sfx('charge',r.group.position);}
+      r.lamps.forEach(function(l,i){l.scale.setScalar(i===r.port ? 1.17+0.38*Math.sin(r.charge*19)**2 : 1);
+        l.material.color.set(i===r.port && r.charge<0.4 ? 0xffffff : 0xffbc58);});
+      if(isBeam){
+        var span=wreckCarrierBeamDistance(from,r.dir,272);
+        if(r.charge>0)drawCarrierBeam(r,from,span,false);
+        else{
+          drawCarrierBeam(r,from,span,true);r.beamHold=0.19;
+          r.tip.copy(from).addScaledVector(r.dir,span);
+          if(span>0&&segDist2(shipPos,from,r.tip)<26&&wreckCoverClear(from,shipPos))safelyDamageCarrierTarget(r.hp<r.maxHp*0.45?32:26);
+          sfx('lance',from);r.cool=r.hp<r.maxHp*0.45?1.15:1.75;
+        }
+      }else if(r.charge<=0){wreckCarrierVolley(r);r.burst=1;r.burstT=0.33;}
+      if(r.charge<=0)r.lamps.forEach(function(l){l.scale.setScalar(1);l.material.color.set(0xffbc58);});
+      return;
+    }
+    r.cool-=dt;
+    if(r.cool<=0 && r.group.position.distanceToSquared(shipPos)<278*278){
+      r.pattern=(r.fireN++)%2;r.port=wreckCarrierPort(r,shipPos);r.charge=r.pattern===1?1.13:0.72;
+      sfx('charge',r.group.position);
     }
   }
+  function safelyDamageCarrierTarget(dmg) { if(inControl&&!dead)damage(dmg); }
   function hitGround(g, dmg, at) {
     g.hp -= dmg; g.flash = 0.2; paintRing(g);
     if (g.hp <= 0) {
@@ -5850,7 +5965,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-wreck-carrier-12', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-wreck-carrier-13', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
