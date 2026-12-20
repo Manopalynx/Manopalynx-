@@ -31,11 +31,11 @@ assert.equal(evaluate('arenaForRound(17, 0, false)'),3);
 assert.equal(evaluate('arenaForRound(18, 0, false)'),3);
 assert.equal(evaluate('arenaForRound(19, 0, false)'),3);
 assert.equal(evaluate('arenaForRound(20, 0, false)'),0);
-assert.equal(evaluate('campaignRoundPlan(17,3,null).wreckStronghold'),false);
+assert.equal(evaluate('campaignRoundPlan(17,3,null).wreckStronghold'),true);
 const salvagePlan=evaluate('campaignRoundPlan(18,3,null)');
 assert.deepEqual([salvagePlan.ships,salvagePlan.drones,salvagePlan.ground,salvagePlan.wreckStronghold,salvagePlan.endWreckPreview],[5,26,32,true,false]);
 const trial=evaluate('campaignRoundPlan(16,3,null)');
-assert.deepEqual([trial.ships,trial.drones,trial.ground,trial.boss,trial.next,trial.wreckTrial],[5,24,29,false,17,true]);
+assert.deepEqual([trial.ships,trial.drones,trial.ground,trial.boss,trial.next,trial.wreckTrial],[5,24,28,false,17,true]);
 const opening = [[1, 5, 5], [1, 8, 7], [2, 8, 8], [2, 10, 10]];
 const ice = [[2,10,13],[2,12,15],[3,13,17],[3,14,19]];
 const lava = [[3,16,20],[4,17,23],[4,19,26],[5,21,28]];
@@ -439,8 +439,14 @@ assert.ok(evaluate(`hitIceCore(80,{});!iceCore.alive && ground[4].alive`),'core 
 console.log('PASS: one salvage stronghold, exposed shots, safe trench, linked power, direct-core and turret-first routes');
 
 const sweep=evaluate('campaignRoundPlan(19,3,null)');
-assert.deepEqual([sweep.ships,sweep.drones,sweep.ground,sweep.wreckStronghold,sweep.wreckAftermath,sweep.endWreckPreview],[5,28,31,false,true,true]);
-assert.equal(sweep.ships+sweep.drones+sweep.ground,salvagePlan.ships+salvagePlan.drones+salvagePlan.ground+1,'same 64 targets as the stronghold round');
+assert.deepEqual([sweep.ships,sweep.drones,sweep.ground,sweep.wreckStronghold,sweep.wreckSweep,sweep.endWreckPreview],[5,28,30,true,true,true]);
+const totals=[16,17,18,19].map(n=>{
+  const plan=evaluate('campaignRoundPlan('+n+',3,null)');
+  assert.equal(plan.wreckStronghold,true);
+  assert.equal(plan.wreckSweep,n===19);
+  return plan.ships+plan.drones+plan.ground+Number(plan.wreckStronghold);
+});
+assert.deepEqual(totals,[58,61,64,64],'the four mounted guns use ground slots and the core uses one existing target slot');
 evaluate(html.match(/^  var WRECK_SWEEP_HULLS = .*;$/m)[0]);
 assert.ok(evaluate(`
   showWreckStronghold(true);
@@ -460,7 +466,7 @@ assert.ok(evaluate(`
     })
 `),'five specialist routes are separated and have both cover and attack windows');
 assert.ok(html.includes('if(plan.wreckStronghold && wreckFortActive && arena===3)inYard=installWreckStronghold(ground)'));
-console.log('PASS: 18 → 19 transition, five separate scavenger routes, and 64 targets without reactivating the stronghold');
+console.log('PASS: 18 → 19 transition, five separate scavenger routes, and unchanged quotas including the active stronghold');
 
 evaluate(`
   var made=0;
@@ -487,3 +493,13 @@ assert.ok(evaluate(`
   }))
 `),'the tug faces the actual course without altering its route');
 console.log('PASS: scavenger models remain separate from pooled ordinary drones and face the same routes');
+
+assert.ok(evaluate(`
+  var mounted=new Array(32).fill(null).map(()=>({group:{position:{y:0}},pos:{y:0}}));
+  var coreInit=null; function setGround(g,x,z){g.pos.x=x;g.pos.z=z;}
+  function showIceCore(o,guns){coreInit={o,guns};}
+  var used=installWreckStronghold(mounted);
+  used===4 && coreInit.o.salvage && coreInit.guns.length===4 &&
+    coreInit.guns.every((g,i)=>g===mounted[i]&&g.pos.y>0) && mounted[4].pos.y===0
+`),'the persistent stronghold consumes exactly four of each round’s existing ground slots');
+console.log('PASS: one rearmed Salvage Stronghold on each regular Wreck Field round');
