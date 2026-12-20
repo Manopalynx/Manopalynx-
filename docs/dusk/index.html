@@ -288,7 +288,10 @@
 <button type="button" class="snd" id="snd" aria-label="Sound and music on">♪</button>
 <!-- SAM: test panel, remove when building ends -->
 <button type="button" class="sam" id="sam">Sam</button>
-<div class="dev" id="dev"><h2>Upgrades</h2><div class="dev-list" id="devList"></div>
+<div class="dev" id="dev">
+  <h2>Jump to map · practice</h2>
+  <div class="dev-snd" id="devMaps"><button type="button" class="dev-btn" data-map-round="1">Dusk Hills</button><button type="button" class="dev-btn" data-map-round="6">Ice Field</button><button type="button" class="dev-btn" data-map-round="11">Lava Field</button><button type="button" class="dev-btn" id="devCampaign">Restart campaign</button></div>
+  <h2 style="margin-top:16px">Upgrades</h2><div class="dev-list" id="devList"></div>
   <h2>Sounds</h2><div class="dev-diag" id="devDiag"></div><div class="dev-snd" id="devSnd"></div>
   <div class="dev-foot"><button type="button" class="dev-btn" id="devWalker">Boss: walker</button><button type="button" class="dev-btn" id="devWall">Boss: ice wall</button><button type="button" class="dev-btn" id="devBoss">Boss: dreadnought</button><button type="button" class="dev-btn" id="devTime">Time: dusk</button><button type="button" class="dev-btn" id="devWx">Weather: clear</button><button type="button" class="dev-btn" id="devRaid">Send interceptors</button><button type="button" class="dev-btn" id="devClear">Clear round</button><button type="button" class="dev-btn" id="devClose">Close</button></div></div>
 <!-- /SAM -->
@@ -2046,8 +2049,14 @@
     bannerT = 0;
     noteEl.style.display = 'block';
   }
-  function respawn() {
-    dead = false; score = 0; tally = 0; chain = 0; paintScore(); turretsDownTold = false; resetUpgrades(); hull = maxHull(); shield = 0; showShield(); sinceHit = 99; chOrder = []; arenaHold = false; // a new run: it draws its own order of arenas, and any look-round is over
+  function respawn(practiceRound) {
+    samPractice = practiceRound === 1 || practiceRound === 6 || practiceRound === 11;
+    dead = false; deadT = 0; score = 0; tally = 0; chain = 0; paintScore();
+    turretsDownTold = false;
+    if (!samPractice) resetUpgrades();
+    hull = maxHull(); shield = samPractice ? maxShield() : 0; showShield();
+    sinceHit = 99; chOrder = []; arenaHold = false; chapterHold = null; bossForce = null;
+    picking = false; pickEl.style.display = 'none';
     shipPos.set(46, PAD_H + 30, 46);
     yaw = Math.atan2(shipPos.x, shipPos.z); pitch = 0; bank = 0; speed = 24;
     basis();
@@ -2056,8 +2065,10 @@
     player.visible = true;
     crossEl.style.display = 'block';
     noteEl.style.display = 'none';
-    startRound(1);
-    banner('Round 1', 2.5); sfx('round');
+    startRound(samPractice ? practiceRound : 1);
+    if (samPractice) banner('Practice · ' + CH_NAMES[arena] + ' · Round ' + round, 4);
+    else banner('Round 1', 2.5);
+    sfx('round');
     showHull();
   }
   function updateShots(dt) {
@@ -3315,7 +3326,7 @@
     roundLive = false; nextT = 2.4;
     hull = maxHull(); showHull();
     shield = maxShield(); showShield();
-    if (round > best) { best = round; try { localStorage.setItem('small-world-best', String(best)); } catch (e) {} }
+    if (!samPractice && round > best) { best = round; try { localStorage.setItem('small-world-best', String(best)); } catch (e) {} }
     icLeave();
     banner('Round ' + round + ' cleared', 3); sfx('clear'); heat *= 0.25;
   }
@@ -3336,7 +3347,7 @@
   var look = { id: null, x: 0, y: 0 };
   var fireTouch = null;
   var yaw = 0, pitch = 0, bank = 0, speed = 24, cool = 0, gunSide = 1;
-  var inControl = false;
+  var inControl = false, samPractice = false;
   var STICK_R = 52;
   var shipPos = new THREE.Vector3();
   var fwdV = new THREE.Vector3(), rightV = new THREE.Vector3(), upV = new THREE.Vector3();
@@ -3461,7 +3472,7 @@
   }
   function bankScore() {
     score += tally; tally = 0; chain = 0;
-    if (score > bestScore) { bestScore = score; try { localStorage.setItem('small-world-best-score', String(bestScore)); } catch (e) {} }
+    if (!samPractice && score > bestScore) { bestScore = score; try { localStorage.setItem('small-world-best-score', String(bestScore)); } catch (e) {} }
     paintScore();
   }
   function updateScore(dt) {
@@ -5052,7 +5063,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-ice-stronghold-1', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-map-picker-1', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
@@ -5085,9 +5096,17 @@
     document.getElementById('devSnd').appendChild(b);
   });
   samEl.addEventListener('click', function () { devShow(true); });
+  document.getElementById('devMaps').querySelectorAll('[data-map-round]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      devShow(false);
+      respawn(Number(btn.dataset.mapRound));
+    });
+  });
+  document.getElementById('devCampaign').addEventListener('click', function () { devShow(false); respawn(); });
   document.getElementById('devClose').addEventListener('click', function () { devShow(false); });
   document.getElementById('devClear').addEventListener('click', function () {
     var i;
+    resetIceOutpost();
     for (i = 0; i < drones.length; i++) { drones[i].alive = false; drones[i].mesh.visible = false; }
     for (i = 0; i < ground.length; i++) { ground[i].alive = false; ground[i].group.visible = false; ground[i].ring.visible = false; }
     for (i = 0; i < fleet.length; i++) if (fleet[i].gone <= 0) { fleet[i].gone = Infinity; fleet[i].dying = 0; fleet[i].ship.visible = false; }
