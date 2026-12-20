@@ -290,7 +290,7 @@
 <button type="button" class="sam" id="sam">Sam</button>
 <div class="dev" id="dev">
   <h2>Jump to map · practice</h2>
-  <div class="dev-snd" id="devMaps"><button type="button" class="dev-btn" data-map-round="1">Dusk Hills</button><button type="button" class="dev-btn" data-map-round="6">Ice Field</button><button type="button" class="dev-btn" data-map-round="11">Lava Field</button><button type="button" class="dev-btn" id="devCampaign">Restart campaign</button></div>
+  <div class="dev-snd" id="devMaps"><button type="button" class="dev-btn" data-map-round="1">Dusk Hills</button><button type="button" class="dev-btn" data-map-round="6">Ice Field</button><button type="button" class="dev-btn" data-map-round="11">Lava Field</button><button type="button" class="dev-btn" data-map-round="16">Wreck Field</button><button type="button" class="dev-btn" id="devCampaign">Restart campaign</button></div>
   <h2 style="margin-top:16px">Upgrades</h2><div class="dev-list" id="devList"></div>
   <h2>Sounds</h2><div class="dev-diag" id="devDiag"></div><div class="dev-snd" id="devSnd"></div>
   <div class="dev-foot"><button type="button" class="dev-btn" id="devWalker">Boss: walker</button><button type="button" class="dev-btn" id="devWall">Boss: ice wall</button><button type="button" class="dev-btn" id="devBoss">Boss: dreadnought</button><button type="button" class="dev-btn" id="devTime">Time: dusk</button><button type="button" class="dev-btn" id="devWx">Weather: clear</button><button type="button" class="dev-btn" id="devRaid">Send interceptors</button><button type="button" class="dev-btn" id="devClear">Clear round</button><button type="button" class="dev-btn" id="devClose">Close</button></div></div>
@@ -674,7 +674,42 @@
     var h = lavaGroundNoBases(x, z);
     return LAVA_T ? basesHeight(LAVA_T.bases, x, z, h) : h;
   }
-  function height(x, z) { return arena === 1 ? heightIce(x, z) : arena === 2 ? heightLava(x, z) : heightDusk(x, z); }
+  // Wrecks are part of the terrain surface, so they give cover without invisible collision boxes.
+  var WRECKS = [[-115,65,57,15,35,-0.45],[125,-83,62,17,42,0.42],[85,133,49,14,34,-0.68],[-79,-144,47,13,29,0.85],[0,60,42,11,32,0.35],[-234,-36,55,14,40,0.3],[232,107,47,14,36,-0.45]];
+  function wreckPoint(w, u, v) {
+    var c = Math.cos(w[5]), s = Math.sin(w[5]);
+    return [w[0]+u*c-v*s,w[1]+u*s+v*c];
+  }
+  function heightWreck(x, z) {
+    var h = 3 + fbm(x*0.022+7,z*0.022+4)*5, bump = 0;
+    for (var i=0; i<WRECKS.length; i++) {
+      var w=WRECKS[i], dx=x-w[0], dz=z-w[1];
+      if (dx*dx+dz*dz > (w[2]+w[3])*(w[2]+w[3])) continue;
+      var c=Math.cos(w[5]), s=Math.sin(w[5]), along=Math.abs(dx*c+dz*s)/w[2], across=Math.abs(-dx*s+dz*c)/w[3];
+      if (along >= 1 || across >= 1) continue;
+      bump=Math.max(bump,w[4]*(1-smooth(0.52,1,along))*(1-smooth(0.48,1,across)));
+    }
+    return h+bump;
+  }
+  function height(x, z) { return arena === 1 ? heightIce(x, z) : arena === 2 ? heightLava(x, z) : arena === 3 ? heightWreck(x,z) : heightDusk(x, z); }
+  var wreckProps;
+  function showWreckProps(on) {
+    if (!on) { if (wreckProps) wreckProps.visible=false; return; }
+    if (!wreckProps) {
+      wreckProps=new THREE.Group(); scene.add(wreckProps);
+      var rib=new THREE.BoxGeometry(1.1,1.2,6), dark=new THREE.MeshStandardMaterial({color:0x1d202c,roughness:0.86});
+      var beacon=new THREE.MeshBasicMaterial({color:0xffbe66}), lamp=new THREE.BoxGeometry(2.8,0.5,0.8);
+      WRECKS.forEach(function(w){
+        for(var k=-2;k<=2;k++){
+          var p=wreckPoint(w,k*w[2]*0.15,0), y=heightWreck(p[0],p[1]);
+          var bar=new THREE.Mesh(rib,dark); bar.position.set(p[0],y+0.13,p[1]);bar.rotation.y=-w[5];wreckProps.add(bar);
+          if(k!==0)continue;
+          var b=new THREE.Mesh(lamp,beacon);b.position.set(p[0],y+0.8,p[1]);b.rotation.y=-w[5];wreckProps.add(b);
+        }
+      });
+    }
+    wreckProps.visible=true;
+  }
   function duskHills(x, z) {
     var n = fbm(x * 0.011 + 3.7, z * 0.011 + 9.2);
     var r = 1 - Math.abs(2 * fbm(x * 0.021 + 51.3, z * 0.021 + 17.9) - 1);
@@ -829,7 +864,10 @@
       warm: 0xff5a20, wk: 0.6, dir: [-0.55, 0.32, -0.62], sunK: 1.15, stars: 1, giant: 0xa07a70, ring: 0.7,
       // tall rock is lighter than low rock: the basalt columns, the rift's rims and the crags read against the low black
       // ground (a first render of the lava's territories had them dark against dark); the walker's ground is mostly under 14
-      stops: [[-30, 0x7a1e06], [0.5, 0x8a2a0a], [3, 0x2a1512], [14, 0x1c1a1e], [24, 0x3a3036], [45, 0x5a4c4e], [96, 0x7a6660]] }
+      stops: [[-30, 0x7a1e06], [0.5, 0x8a2a0a], [3, 0x2a1512], [14, 0x1c1a1e], [24, 0x3a3036], [45, 0x5a4c4e], [96, 0x7a6660]] },
+    { haze:0x40394c, zenith:0x111425, sun:0xffc99c, sky:0xb1bade, ground:0x66536d, hemiK:0.76, steep:0x242330, water:0x292131, glow:0x000000, solid:true,
+      warm:0xe3ae7b, wk:0.55, dir:[-0.55,0.39,-0.62], sunK:1.15, stars:0.6, giant:0xb6adc6, ring:0.35,
+      stops:[[-20,0x292538],[7,0x544b58],[15,0x3e414d],[29,0x666678],[52,0xa498a3]] }
   ];
   var terrainGeo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
   terrainGeo.rotateX(-Math.PI / 2);
@@ -907,7 +945,7 @@
   // (Sam: "the boss battles still keep whatever looks best"), and in the ordinary rounds the place's look and the hour's
   // light blended ("every arena gets all times of day, that way it stays dynamic"): LOOK_MIX of the hour, the rest the
   // place. The lava itself, the sea, the ground's colours and what is steep never blend: they are the place.
-  var LOOK_MIX = [0, 0.4, 0.5], LOOK_KEYS = ['haze', 'zenith', 'warm', 'sun', 'sky', 'ground', 'giant'], lookCache = {};
+  var LOOK_MIX = [0, 0.4, 0.5, 0.32], LOOK_KEYS = ['haze', 'zenith', 'warm', 'sun', 'sky', 'ground', 'giant'], lookCache = {};
   function blendLook(a, t) {
     var key = a + ':' + t;
     if (lookCache[key]) return lookCache[key];
@@ -941,6 +979,7 @@
     applyLook();
     // the volcano stands beyond the map at dusk and on the ice; for the lava field it comes right up to the rim
     placeVolcano();
+    showWreckProps(n === 3);
     duskProps.visible = n === 0; // the landing pad, its buildings and spire, and the pylons in the hills: all placed against the dusk ground
     buildTerrain();
   }
@@ -1931,7 +1970,19 @@
       drones.push({ mesh: g, ring: ring, core: core, fireT: 3, c: new THREE.Vector3(), r: 0, w: 0, ph: 0, alive: false, wait: 0 });
     }
   }
+  var scavGlow = new THREE.MeshBasicMaterial({color:0xffcf69,fog:false});
+  function scavengerPose(w, phase) {
+    // An oblong pass along either side, crossing only beyond the ends of the wreck.
+    var p=wreckPoint(w,Math.cos(phase)*(w[2]+13),Math.sin(phase)*(w[3]+11));
+    var exposed=Math.abs(Math.cos(phase))>0.75;
+    return [p[0],Math.max(0,heightWreck(p[0],p[1]))+10+(exposed?5:0),p[1],exposed];
+  }
+  function setScavenger(d,w,phase) {
+    d.wreck=w; d.wreckPhase=phase*2.1; d.core.material=scavGlow; d.ring.material=scavGlow;
+    var p=scavengerPose(w,d.wreckPhase);d.mesh.position.set(p[0],p[1],p[2]);
+  }
   function spawnDrone(d, around) {
+    d.wreck=null; d.core.material=droneCore; d.ring.material=droneCore;
     var a = Math.random() * 6.283, r = 45 + Math.random() * (SPAWN * SCALE - 45);
     var cx = Math.cos(a) * r, cz = Math.sin(a) * r;
     if (around) { r = Math.sqrt(Math.random()) * around.R * 0.7; cx = around.x + Math.cos(a) * r; cz = around.z + Math.sin(a) * r; } // gathered over a place
@@ -1955,7 +2006,7 @@
       if (!d.alive) continue;
       var a = time * d.w + d.ph;
       // the storm drifts its circle, and it springs back home; over new ground it keeps the height it keeps over its own
-      if (wind.x || wind.z || d.off.x || d.off.z) {
+      if (!d.wreck && (wind.x || wind.z || d.off.x || d.off.z)) {
         d.off.addScaledVector(wind, 0.6 * dt).multiplyScalar(1 - Math.min(1, 0.35 * dt));
         if (d.off.length() > WX_DRIFT) d.off.setLength(WX_DRIFT);
         d.reT -= dt;
@@ -1967,10 +2018,17 @@
         }
         if (d.want > d.c.y) d.c.y = Math.min(d.want, d.c.y + 40 * dt); else if (d.want < d.c.y) d.c.y = Math.max(d.want, d.c.y - 4 * dt); // up quickly, down slowly
       }
-      d.mesh.position.set(d.c.x + d.off.x + Math.cos(a) * d.r, d.c.y + Math.sin(a * 1.3) * 4, d.c.z + d.off.z + Math.sin(a) * d.r);
+      var canFire=true;
+      if (d.wreck) {
+        d.wreckPhase+=dt*0.48;
+        var p=scavengerPose(d.wreck,d.wreckPhase);
+        d.mesh.position.x=p[0];d.mesh.position.z=p[2];
+        d.mesh.position.y=Math.max(heightWreck(p[0],p[2])+8,d.mesh.position.y+(p[1]-d.mesh.position.y)*Math.min(1,dt*4));
+        canFire=p[3];
+      } else d.mesh.position.set(d.c.x + d.off.x + Math.cos(a) * d.r, d.c.y + Math.sin(a * 1.3) * 4, d.c.z + d.off.z + Math.sin(a) * d.r);
       d.mesh.rotation.y += dt * 1.2;
       d.ring.rotation.x += dt * 2.1;
-      if (inControl && !dead && d.mesh.position.distanceTo(shipPos) < 140) {
+      if (canFire && inControl && !dead && d.mesh.position.distanceTo(shipPos) < 140) {
         d.fireT -= dt;
         // the core swells just before it fires
         d.core.scale.setScalar(d.fireT < 0.45 ? 2.1 : 1);
@@ -2077,7 +2135,7 @@
     noteEl.style.display = 'block';
   }
   function respawn(practiceRound) {
-    samPractice = practiceRound === 1 || practiceRound === 6 || practiceRound === 11;
+    samPractice = practiceRound === 1 || practiceRound === 6 || practiceRound === 11 || practiceRound === 16;
     dead = false; deadT = 0; score = 0; tally = 0; chain = 0; paintScore();
     turretsDownTold = false;
     if (!samPractice) resetUpgrades();
@@ -2429,9 +2487,10 @@
   // the second boss on; never the same arena twice running. Each run draws its own order. (Before chapters, the boss
   // was drawn at random each time, and the ice and the lava existed only for their boss rounds.)
   // This step is the move only: every arena is still the size the dusk hills always were.
-  var CH_BOSS = ['dread', 'wall', 'walker'], CH_NAMES = ['The Dusk Hills', 'The Ice Field', 'The Lava Field'];
+  var CH_BOSS = ['dread', 'wall', 'walker'], CH_NAMES = ['The Dusk Hills', 'The Ice Field', 'The Lava Field', 'The Wreck Field'];
   var chOrder = [], chapterHold = null; // chapterHold: one arena for every chapter, for the suites
   function chapterOf(n) { return Math.floor((n - 1) / 5); }
+  function arenaForRound(n, campaignArena, held) { return n === 16 && !held ? 3 : campaignArena; }
   function chapterArena(c) {
     if (chapterHold !== null) return chapterHold;
     while (chOrder.length <= c) chOrder.push(0, 1, 2); // campaign order: Dusk, Ice, Lava
@@ -3132,7 +3191,7 @@
     rain:  { p: 0.15, fogK: 1.3, veil: 0.4, dim: 0.75, fall: 1, wind: 0, bolts: false },
     storm: { p: 0.15, fogK: 1.5, veil: 0.6, dim: 0.6, fall: 1.6, wind: 1, bolts: true }
   };
-  var WX_NAMES = [{ fog: 'Fog', rain: 'Rain', storm: 'Storm' }, { fog: 'Fog', rain: 'Snow', storm: 'Blizzard' }, { fog: 'Smoke', rain: 'Ash', storm: 'Ash storm' }];
+  var WX_NAMES = [{ fog: 'Fog', rain: 'Rain', storm: 'Storm' }, { fog: 'Fog', rain: 'Snow', storm: 'Blizzard' }, { fog: 'Smoke', rain: 'Ash', storm: 'Ash storm' }, { fog: 'Dust haze', rain: 'Falling dust', storm: 'Dust squall' }];
   var WX_FOG = 0.0062, WX_GUST = 11, WX_DRIFT = 30;
   var wx = 'clear', wxForce = null, wxBase = { hemiK: 0.6, haze: new THREE.Color(), sky: new THREE.Color(1, 1, 1) };
   var wxHold = null; // the same weather every round, for the suites
@@ -3168,7 +3227,7 @@
       wxFall.push({ obj: pts, n: m, per: 1, speed: f[3], streak: false });
     });
   })();
-  function wxFaller() { return WX[wx].fall ? wxFall[arena === 0 ? 0 : arena] : null; } // the dusk world rains, the ice snows, the lava drops ash
+  function wxFaller() { return WX[wx].fall ? wxFall[Math.min(arena,2)] : null; } // the dusk world rains, the ice snows, the lava drops ash
   // a new round's weather
   function wxStart(n) {
     wx = wxPick(); wind.set(0, 0, 0); windAng = Math.random() * 6.283; gustT = 1 + Math.random() * 3; gustK = 0; boltT = 3 + Math.random() * 4; flash = 0; flashes2 = 0;
@@ -3274,8 +3333,9 @@
   function campaignRoundPlan(n, where, forcedBoss, otherArenaHeld) {
     var boss = isBossRound(n);
     var iceOpening = where === 1 && !otherArenaHeld && n >= 6 && n <= 9;
+    var wreckTrial = where === 3 && !otherArenaHeld && n === 16;
     var lavaOpening = where === 2 && !otherArenaHeld && n >= 11 && n <= 14;
-    var mix = iceOpening ? ICE_OPENING_MIX[n - 6] : lavaOpening ? LAVA_OPENING_MIX[n - 11] : where === 0 && !otherArenaHeld && n >= 1 && n <= 4 ? DUSK_OPENING_MIX[n - 1] : null;
+    var mix = wreckTrial ? [5, 24, 29] : iceOpening ? ICE_OPENING_MIX[n - 6] : lavaOpening ? LAVA_OPENING_MIX[n - 11] : where === 0 && !otherArenaHeld && n >= 1 && n <= 4 ? DUSK_OPENING_MIX[n - 1] : null;
     return {
       boss: boss,
       bossKind: boss ? forcedBoss || CH_BOSS[where] : null,
@@ -3283,6 +3343,7 @@
       drones: boss ? 0 : mix ? mix[1] : 5 * n,
       ground: boss ? 0 : mix ? mix[2] : 5 * n,
       iceOpening: iceOpening,
+      wreckTrial: wreckTrial,
       isCleared: function () { return remaining() === 0; },
       next: n + 1
     };
@@ -3292,7 +3353,7 @@
     resetIceOutpost();
     round = n; roundLive = true; nextT = 0;
     if (n === 1) chOrder = []; // a new run draws a new order
-    var c = chapterOf(n), where = chapterArena(c);
+    var c = chapterOf(n), where = arenaForRound(n, chapterArena(c), arenaHold || chapterHold !== null);
     var plan = activeRoundPlan = campaignRoundPlan(n, where, bossForce, arenaHold && arena !== where);
     var boss = plan.boss, kind = plan.bossKind;
     if (boss) { bossForce = null; if (CH_BOSS.indexOf(kind) !== where) { where = CH_BOSS.indexOf(kind); chapterForce(c, where); } }
@@ -3321,7 +3382,7 @@
     for (i = 0; i < ground.length; i++) { if (ground[i].kind) groundKind(ground[i], null); ground[i].alive = false; ground[i].group.visible = false; ground[i].ring.visible = false; }
     // on the ice from chapter 2's size, enemies by place: a third of the drones over the frozen lake, and up to eight guns
     // inside the outpost's walls (the queued "ground units grouped into bases"); the rest wherever there is room
-    var G = boss ? null : arena === 1 ? iceLayout() : arena === 2 ? lavaLayout() : duskLayout(), inYard = 0;
+    var G = boss ? null : arena === 1 ? iceLayout() : arena === 2 ? lavaLayout() : arena === 0 ? duskLayout() : null, inYard = 0;
     if (G) {
       for (i = 0; i < Math.min(12, Math.floor(plan.drones / 3)); i++) spawnDrone(drones[i], G.lake || G.hills); // over the lake, or in the dusk hills over the hills
       // Keep the opening stronghold fully staffed, spread the remaining guns across the small camps,
@@ -3349,8 +3410,9 @@
     }
     for (i = inYard; i < plan.ground; i++) placeGround(ground[i]);
     // the region's own: the last few of those just put down in the open become lancers on the ice, crawlers in the hills
-    var own = arena === 2 ? 0 : Math.min(plan.iceOpening && arena === 1 ? 1 : regionCount(n), plan.ground - inYard); // a boss round has no ordinary ground units, so none to turn
+    var own = arena >= 2 ? 0 : Math.min(plan.iceOpening && arena === 1 ? 1 : regionCount(n), plan.ground - inYard); // a boss round has no ordinary ground units, so none to turn
     for (i = 0; i < own; i++) { var og = ground[plan.ground - 1 - i]; setKindAt(og, arena === 1 ? 'lance' : 'crawl', og.pos.x, og.pos.z); }
+    if (plan.wreckTrial && arena === 3) for (i=0; i<3; i++) setScavenger(drones[plan.drones-1-i],WRECKS[i],i);
     emberReset(boss || arena !== 2 ? 0 : n);
     if (kind === 'dread') bossEscort(bossTier(n));
     if (kind === 'wall') startWall(bossTier(n));
@@ -5051,7 +5113,7 @@
     var t = actx.currentTime, W = WX[wx], rain = 0, wind = 0, crack = 0, falls = W.fall > 0;
     if (falls && arena === 0) rain = WXS_VOL.rain;
     if (falls && arena === 1) rain = WXS_VOL.snow * (W.wind ? 1.3 : 1);
-    if (falls && arena === 2) crack = WXS_VOL.crackle * (W.wind ? 1.4 : 1);
+    if (falls && arena >= 2) crack = WXS_VOL.crackle * (W.wind ? 1.4 : 1);
     // the wind follows the gust: a low breath between them, a swell through them
     if (W.wind) { var gk = Math.min(1, wind_len() / WX_GUST); wind = WXS_VOL.wind * (0.25 + 0.75 * gk); wxs.wind.f.frequency.setTargetAtTime(240 + 520 * gk, t, 0.3); }
     wxs.rain.f.frequency.setTargetAtTime(arena === 1 ? 1400 : 3200, t, 0.2); // snow is a softer, duller hiss
@@ -5106,7 +5168,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-lava-stronghold-1', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-wreck-trial-1', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
