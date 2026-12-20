@@ -29,10 +29,11 @@ assert.equal(evaluate('arenaForRound(16, 0, false)'),3);
 assert.equal(evaluate('arenaForRound(16, 1, true)'),1);
 assert.equal(evaluate('arenaForRound(17, 0, false)'),3);
 assert.equal(evaluate('arenaForRound(18, 0, false)'),3);
-assert.equal(evaluate('arenaForRound(19, 0, false)'),0);
+assert.equal(evaluate('arenaForRound(19, 0, false)'),3);
+assert.equal(evaluate('arenaForRound(20, 0, false)'),0);
 assert.equal(evaluate('campaignRoundPlan(17,3,null).wreckStronghold'),false);
 const salvagePlan=evaluate('campaignRoundPlan(18,3,null)');
-assert.deepEqual([salvagePlan.ships,salvagePlan.drones,salvagePlan.ground,salvagePlan.wreckStronghold,salvagePlan.endWreckPreview],[5,26,32,true,true]);
+assert.deepEqual([salvagePlan.ships,salvagePlan.drones,salvagePlan.ground,salvagePlan.wreckStronghold,salvagePlan.endWreckPreview],[5,26,32,true,false]);
 const trial=evaluate('campaignRoundPlan(16,3,null)');
 assert.deepEqual([trial.ships,trial.drones,trial.ground,trial.boss,trial.next,trial.wreckTrial],[5,24,29,false,17,true]);
 const opening = [[1, 5, 5], [1, 8, 7], [2, 8, 8], [2, 10, 10]];
@@ -79,7 +80,9 @@ evaluate('activeRoundPlan.isCleared = () => true; count = 7; checkRound(); nextR
 assert.equal(context.roundLive, false, 'another objective can end a round with enemies left');
 assert.deepEqual(context.moves, [6, 99]);
 evaluate('activeRoundPlan=campaignRoundPlan(18,3,null);nextRound();');
-assert.deepEqual(context.moves,[6,99],'the private preview cannot fall through to a stock round 19');
+assert.deepEqual(context.moves,[6,99,19],'round 18 proceeds to Wreck Field round 19');
+evaluate('activeRoundPlan=campaignRoundPlan(19,3,null);nextRound();');
+assert.deepEqual(context.moves,[6,99,19],'the private preview cannot fall through to a stock round 20');
 console.log('PASS: 135 wave plans, boss overrides, clear timing, reward idempotence, and bounded Wreck preview');
 
 evaluate([fn('iceTurretSpots'), fn('isCampaignStronghold')].join('\n'));
@@ -154,7 +157,7 @@ evaluate('updateIceStronghold(0.1); updateIceStronghold(1); updateIceStronghold(
 assert.equal(context.damageTaken,21,'staying on the line hits once per shot');
 console.log('PASS: exposure, healing, required core and dodgeable lance');
 
-assert.deepEqual(Array.from(html.matchAll(/data-map-round="(\d+)">([^<]+)/g),m=>[+m[1],m[2]]),[[1,'Dusk Hills'],[6,'Ice Field'],[11,'Lava Field'],[16,'Wreck Field'],[18,'Salvage Stronghold']]);
+assert.deepEqual(Array.from(html.matchAll(/data-map-round="(\d+)">([^<]+)/g),m=>[+m[1],m[2]]),[[1,'Dusk Hills'],[6,'Ice Field'],[11,'Lava Field'],[16,'Wreck Field'],[18,'Salvage Stronghold'],[19,'Wreck Sweep (R19)']]);
 Object.assign(context, {shownHull:0, score:0, tally:0, chain:0, bestScore:77, best:5, picking:true,
   turretsDownTold:true, dead:true, deadT:2, sinceHit:0, chOrder:[2], chapterHold:2, arenaHold:true, bossForce:'dread',
   shipPos:{set(){}}, fwdV:{},upV:{},yaw:0,pitch:0,bank:0,speed:0,basis(){},
@@ -163,7 +166,7 @@ Object.assign(context, {shownHull:0, score:0, tally:0, chain:0, bestScore:77, be
   maxHull:()=>100,maxShield:()=>25,PAD_H:6,up:{rapid:2},paintScore(){},resetUpgrades(){context.up.rapid=0}
 });
 evaluate(['var arena = 0;', 'function startRound(n) { moves.push(n); round=n; arena=arenaForRound(n,chapterArena(Math.floor((n-1)/5)),false); roundLive=true; activeRoundPlan=campaignRoundPlan(round,arena,null); }', fn('respawn'),fn('bankScore')].join('\n'));
-for(const [n,where] of [[1,0],[6,1],[11,2],[16,3]]) {
+for(const [n,where] of [[1,0],[6,1],[11,2],[16,3],[19,3]]) {
   evaluate('respawn('+n+');');
   assert.equal(context.round,n);
   assert.equal(context.arena,where);
@@ -434,3 +437,27 @@ assert.ok(evaluate(`hitGround(ground[0],3,{});icePowerLinks[0].mesh.material.col
 assert.ok(evaluate(`ground.slice(1,4).forEach(g=>hitGround(g,3,{}));hitIceCore(40,{});iceCore.hp===160 && iceCore.alive && ground[4].alive`),'last linked turret exposes the core for double damage only');
 assert.ok(evaluate(`hitIceCore(80,{});!iceCore.alive && ground[4].alive`),'core destruction leaves unrelated targets untouched');
 console.log('PASS: one salvage stronghold, exposed shots, safe trench, linked power, direct-core and turret-first routes');
+
+const sweep=evaluate('campaignRoundPlan(19,3,null)');
+assert.deepEqual([sweep.ships,sweep.drones,sweep.ground,sweep.wreckStronghold,sweep.wreckAftermath,sweep.endWreckPreview],[5,28,31,false,true,true]);
+assert.equal(sweep.ships+sweep.drones+sweep.ground,salvagePlan.ships+salvagePlan.drones+salvagePlan.ground+1,'same 64 targets as the stronghold round');
+evaluate(html.match(/^  var WRECK_SWEEP_HULLS = .*;$/m)[0]);
+assert.ok(evaluate(`
+  showWreckStronghold(true);
+  WRECK_SWEEP_HULLS.length===5 && new Set(WRECK_SWEEP_HULLS).size===5 &&
+    WRECK_SWEEP_HULLS.every(function(index,i){
+      var w=WRECKS[index],exposed=0,covered=0;
+      for(var k=0;k<96;k++){
+        var p=scavengerPose(w,k*Math.PI/48),v={x:p[0],y:p[1],z:p[2]};
+        if(heightWreck(v.x,v.z)+8>v.y || wreckBlocked(v,v,2))return false;
+        if(p[3])exposed++;else covered++;
+        for(var j=i+1;j<5;j++){
+          var q=scavengerPose(WRECKS[WRECK_SWEEP_HULLS[j]],(k*Math.PI/48)+(j-i)*2.1);
+          if(Math.hypot(v.x-q[0],v.z-q[2])<27)return false;
+        }
+      }
+      return exposed>0&&covered>0;
+    })
+`),'five specialist routes are separated and have both cover and attack windows');
+assert.ok(html.includes('if(plan.wreckStronghold && wreckFortActive && arena===3)inYard=installWreckStronghold(ground)'));
+console.log('PASS: 18 → 19 transition, five separate scavenger routes, and 64 targets without reactivating the stronghold');
