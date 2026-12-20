@@ -290,7 +290,7 @@
 <button type="button" class="sam" id="sam">Sam</button>
 <div class="dev" id="dev">
   <h2>Jump to map · practice</h2>
-  <div class="dev-snd" id="devMaps"><button type="button" class="dev-btn" data-map-round="1">Dusk Hills</button><button type="button" class="dev-btn" data-map-round="6">Ice Field</button><button type="button" class="dev-btn" data-map-round="11">Lava Field</button><button type="button" class="dev-btn" data-map-round="16">Wreck Field</button><button type="button" class="dev-btn" data-map-round="18">Salvage Stronghold</button><button type="button" class="dev-btn" data-map-round="19">Wreck Sweep (R19)</button><button type="button" class="dev-btn" data-map-round="20">Salvage Carrier (R20)</button><button type="button" class="dev-btn" id="devCampaign">Restart campaign</button></div>
+  <div class="dev-snd" id="devMaps"><button type="button" class="dev-btn" data-map-round="1">Dusk Hills</button><button type="button" class="dev-btn" data-map-round="6">Ice Field</button><button type="button" class="dev-btn" data-map-round="11">Lava Field</button><button type="button" class="dev-btn" data-map-round="16">Wreck Field</button><button type="button" class="dev-btn" data-map-round="18">Salvage Stronghold</button><button type="button" class="dev-btn" data-map-round="19">Wreck Sweep (R19)</button><button type="button" class="dev-btn" data-map-round="20">Salvage Carrier (R20)</button><button type="button" class="dev-btn" data-map-round="21">Storm Coast · Test Flight</button><button type="button" class="dev-btn" id="devCampaign">Restart campaign</button></div>
   <h2 style="margin-top:16px">Upgrades</h2><div class="dev-list" id="devList"></div>
   <h2>Sounds</h2><div class="dev-diag" id="devDiag"></div><div class="dev-snd" id="devSnd"></div>
   <div class="dev-foot"><button type="button" class="dev-btn" id="devWalker">Boss: walker</button><button type="button" class="dev-btn" id="devWall">Boss: ice wall</button><button type="button" class="dev-btn" id="devBoss">Boss: dreadnought</button><button type="button" class="dev-btn" id="devTime">Time: dusk</button><button type="button" class="dev-btn" id="devWx">Weather: clear</button><button type="button" class="dev-btn" id="devRaid">Send interceptors</button><button type="button" class="dev-btn" id="devClear">Clear round</button><button type="button" class="dev-btn" id="devClose">Close</button></div></div>
@@ -771,7 +771,115 @@
       wreckFuelCD=1.15;damage(8);banner('Fuel spill · climb',1.3);
     }
   }
-  function height(x, z) { return arena === 1 ? heightIce(x, z) : arena === 2 ? heightLava(x, z) : arena === 3 ? heightWreck(x,z) : heightDusk(x, z); }
+  // Storm Coast, an isolated terrain flight before the combat campaign is extended.
+  var coastGroup=null, coastBeam=null, coastFoam=null, coastSolids=[];
+  function coastFreeFlightPlan() {return {boss:false,bossKind:null,ships:0,drones:0,ground:0,isCleared:function(){return false;}};}
+  function coastShore(z) {
+    var near=Math.exp(-Math.pow((z-18)/66,2)), south=Math.exp(-Math.pow((z-124)/39,2));
+    var north=Math.exp(-Math.pow((z+124)/58,2));
+    return 28+82*near-65*south-37*north+14*Math.sin(z*0.024)+7*Math.sin(z*0.057);
+  }
+  function heightCoast(x,z) {
+    var edge=x-coastShore(z), noise=fbm(x*0.027+6,z*0.031+4);
+    var surf=-11+noise*4;
+    var beach=smooth(-16,13,edge),cliff=smooth(4,28,edge),inland=smooth(35,135,edge);
+    var dock=1-smooth(36,90,Math.abs(z-18));
+    return surf+(13+noise*5)*beach+(31+21*noise)*cliff*(1-0.73*dock)+inland*(18+35*noise);
+  }
+  function coastExposure(x,z) {
+    var lee=1-smooth(34,95,Math.abs(z-20));
+    return 0.82-0.62*lee*smooth(-89,0,x)-0.34*(1-lee)*smooth(-4,95,x-coastShore(z));
+  }
+  function coastBlocked(a,b,pad) {
+    return coastSolids.some(function(w){return wreckSolidHit(w,a,b,pad);});
+  }
+  function coastArchParts() {
+    var rows=[[-29,30,14,39,0],[-20,20,11,25,1],[-10,10,9,32,1],[0,10,9,36,1],[10,20,9,32,1],[20,20,11,25,1],[29,30,14,39,0]];
+    return rows.map(function(q){
+      // Inner lip bounds are encoded alongside the visual arch, not a solid box across the opening.
+      var z=q[0], bottom=q[4]?q[3]:-2,top=q[4]?(z===0?58:56):q[1]+8;
+      return {x:-58,y:(top+bottom)/2,z:20+z,u:q[4]?9:12,h:(top-bottom)/2,v:q[2]*0.58,c:1,s:0,roof:!!q[4]};
+    });
+  }
+  function showCoast(on) {
+    if(!on){if(coastGroup)coastGroup.visible=false;return;}
+    if(coastGroup){coastGroup.visible=true;return;}
+    var g=coastGroup=new THREE.Group(), rock=new THREE.MeshStandardMaterial({color:0x41494b,roughness:0.99,flatShading:true});
+    var dark=new THREE.MeshStandardMaterial({color:0x2b373e,roughness:0.95,flatShading:true});
+    var stone=new THREE.MeshStandardMaterial({color:0x5b6060,roughness:0.9}),iron=new THREE.MeshStandardMaterial({color:0x4b535a,roughness:0.7});
+    var red=new THREE.MeshStandardMaterial({color:0x873e39,roughness:0.87}),white=new THREE.MeshStandardMaterial({color:0xc5c4ad,roughness:0.88});
+    var warm=new THREE.MeshBasicMaterial({color:0xffc887}), green=new THREE.MeshBasicMaterial({color:0x74ecd5});
+    function add(geo,mat,x,y,z){var m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);g.add(m);return m;}
+    function block(x,y,z,w,h,d,mat,solid){
+      var m=add(new THREE.BoxGeometry(w,h,d),mat,x,y,z);
+      if(solid)coastSolids.push({x:x,y:y,z:z,u:w/2,h:h/2,v:d/2,c:1,s:0});
+      return m;
+    }
+    // A single continuous, bevelled stone arch. Travel is on the x-axis through its aperture.
+    var shape=new THREE.Shape();
+    shape.moveTo(-45,-3);shape.lineTo(-42,24);shape.lineTo(-35,42);shape.lineTo(-24,52);shape.lineTo(-7,57);shape.lineTo(12,58);shape.lineTo(30,49);shape.lineTo(41,30);shape.lineTo(44,-3);
+    shape.lineTo(23,-3);shape.lineTo(22,18);shape.lineTo(18,30);shape.lineTo(10,37);shape.lineTo(0,40);shape.lineTo(-10,38);shape.lineTo(-19,31);shape.lineTo(-23,20);shape.lineTo(-24,-3);shape.closePath();
+    var arch=add(new THREE.ExtrudeGeometry(shape,{depth:17,steps:1,bevelEnabled:true,bevelSize:2.8,bevelThickness:3,bevelSegments:2}),rock,-66,0,20);
+    arch.rotation.y=Math.PI/2;
+    coastArchParts().forEach(function(q){coastSolids.push(q);});
+    [[-59,-17,15,16,10],[-60,60,13,18,13],[-138,-87,14,36,13],[-155,-104,10,24,11],[-105,143,17,45,12],[-150,165,15,28,17],[-220,103,15,25,18],[-104,-162,12,28,14]].forEach(function(q,i){
+      var m=add(new THREE.CylinderGeometry(q[2]*0.47,q[2],q[3],6),i%2?dark:rock,q[0],q[3]/2-2,q[1]);m.scale.z=q[4]/q[2];m.rotation.y=i*1.5;
+      coastSolids.push({x:q[0],z:q[1],y:q[3]/2-2,u:q[2]*0.72,h:q[3]/2,v:q[4]*0.72,c:1,s:0});
+    });
+    // Quays, sheds and guide lights distinguish the sheltered side from the open sea.
+    [-38,72].forEach(function(z,i){
+      block(50,0.7,z,76,6,13,stone,true);
+      block(21,4.0,z,17,1.6,14,dark,false);
+      for(var j=0;j<5;j++){
+        var x=16+j*15;
+        block(x,4.2,z,1.1,2.7,1.1,iron,false);
+        block(x,5.9,z,1.45,1,1.45,i?warm:green,false);
+      }
+    });
+    [-46,-25,72,90].forEach(function(z,i){
+      var x=87+i%2*22,y=Math.max(3,heightCoast(x,z));
+      block(x,y+4,z,18,9,11,i%2?red:iron,true);
+      block(x,y+9,z,19,1.8,13,dark,true);
+      block(x-9.07,y+5,z,0.15,2.1,4.6,warm,false);
+    });
+    var bx=22,bz=126,by=Math.max(3,heightCoast(bx,bz));
+    add(new THREE.CylinderGeometry(7,10,5,9),dark,bx,by+1,bz);
+    for(var j=0;j<5;j++)add(new THREE.CylinderGeometry(6.9-j*0.66,7.55-j*0.66,7,12),j%2?red:white,bx,by+6+j*7,bz);
+    add(new THREE.CylinderGeometry(5.2,5.2,1.5,12),iron,bx,by+38,bz);
+    add(new THREE.CylinderGeometry(3.8,3.8,5,12),warm,bx,by+41,bz);
+    add(new THREE.ConeGeometry(5.4,5.4,12),dark,bx,by+46,bz);
+    coastSolids.push({x:bx,y:by+23,z:bz,u:7,h:25,v:7,c:1,s:0});
+    coastBeam=new THREE.Group();coastBeam.position.set(bx,by+41,bz);g.add(coastBeam);
+    var cone=new THREE.Mesh(new THREE.CylinderGeometry(18,1.0,205,14,1,true),
+      new THREE.MeshBasicMaterial({color:0xffdda0,transparent:true,opacity:0.15,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending}));
+    cone.rotation.x=Math.PI/2;cone.position.set(0,-4,103);coastBeam.add(cone);
+    var core=new THREE.Mesh(new THREE.CylinderGeometry(7,0.4,160,8,1,true),
+      new THREE.MeshBasicMaterial({color:0xffe8be,transparent:true,opacity:0.10,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending}));
+    core.rotation.x=Math.PI/2;core.position.set(0,-3,80);coastBeam.add(core);
+    // Surface streaks are one draw call. They stay on water and leave the runway through the arch readable.
+    var waterlines=new Float32Array(150*6), samples=[];
+    for(var i=0;i<220;i++){
+      var x=-374+hash(i,9.3)*474,z=-351+hash(i,3.81)*702;
+      if(heightCoast(x+7,z)>-0.6||samples.length===150)continue;
+      samples.push([x,z,2.4+hash(i,4.2)*13,hash(i,12.2)*6.28]);
+    }
+    var geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(waterlines,3));geo.setDrawRange(0,samples.length*2);
+    coastFoam=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:0xb8dee1,transparent:true,opacity:0.5,depthWrite:false}));
+    coastFoam.frustumCulled=false;coastFoam.userData.samples=samples;g.add(coastFoam);scene.add(g);
+    updateCoast(0);
+  }
+  function updateCoast(t) {
+    if(!coastBeam||!coastFoam)return;
+    coastBeam.rotation.y=-1.45+0.85*Math.sin(t*0.49);
+    var a=coastFoam.geometry.attributes.position, pool=coastFoam.userData.samples;
+    for(var i=0;i<pool.length;i++){
+      var s=pool[i],f=t*1.65+s[3],x=s[0]+Math.sin(f)*2.8,y=0.16+0.12*Math.sin(f);
+      var w=s[2]*(0.68+Math.sin(f)*0.28);
+      a.setXYZ(i*2,x-w*0.22,y,s[1]-w*0.5);a.setXYZ(i*2+1,x+w*0.22,y,s[1]+w*0.5);
+    }
+    a.needsUpdate=true;
+  }
+  function height(x, z) { if(arena===4)return heightCoast(x,z); return arena === 1 ? heightIce(x, z) : arena === 2 ? heightLava(x, z) : arena === 3 ? heightWreck(x,z) : heightDusk(x, z); }
   var wreckProps, wreckSolids=[];
   // Intersect a swept segment with exactly the box used to draw the metal.
   function wreckSolidEnter(w,a,b,pad) {
@@ -795,12 +903,12 @@
   }
   // Like terrain, move the ship over an obstruction without rewinding X/Z or spending its speed.
   // A low flight already under the hangar roof stays under it if the player pitches upward.
-  function wreckLiftFlight(a,b,solids) {
-    solids=solids||wreckSolids;
+  function wreckLiftFlight(a,b,solids,groundFn) {
+    solids=solids||wreckSolids;groundFn=groundFn||heightWreck;
     var pad=1.75, step=0.16, raised=false, floor=b.y;
     for(var i=0;i<solids.length;i++){
       var w=solids[i], low=w.y-w.h-pad-step;
-      if(w.roof && a.y<=low+step && b.y>low && low>heightWreck(b.x,b.z)+2 &&
+      if(w.roof && a.y<=low+step && b.y>low && low>groundFn(b.x,b.z)+2 &&
         wreckSolidHit(w,a,b,pad)){
         b.y=low;
       }
@@ -1252,7 +1360,10 @@
       stops: [[-30, 0x7a1e06], [0.5, 0x8a2a0a], [3, 0x2a1512], [14, 0x1c1a1e], [24, 0x3a3036], [45, 0x5a4c4e], [96, 0x7a6660]] },
     { haze:0x635950, zenith:0x28313e, sun:0xffd3a2, sky:0xc3d4d0, ground:0x7e6152, hemiK:0.98, steep:0x302628, water:0x292131, glow:0x000000, solid:true,
       warm:0xf0a36a, wk:0.66, dir:[-0.55,0.40,-0.62], sunK:1.45, stars:0.13, giant:0xb6adc6, ring:0.35,
-      stops:[[-20,0x302822],[7,0x615046],[15,0x71594b],[29,0x8f715b],[52,0xaa886a]] }
+      stops:[[-20,0x302822],[7,0x615046],[15,0x71594b],[29,0x8f715b],[52,0xaa886a]] },
+    { haze:0x65777e, zenith:0x283645, sun:0xd7d9c3, sky:0xc9e2eb, ground:0x5f7069, hemiK:1.1, steep:0x232b34,
+      water:0x204f60, glow:0x122c37, warm:0xb2baa4, wk:0.45, dir:[-0.8,0.42,0.1], sunK:1.25, stars:0, giant:0x9aaeb9, ring:0,
+      stops:[[-22,0x1a3944],[0.4,0x365965],[4,0x747c72],[20,0x414d4b],[31,0x535a58],[44,0x596747],[72,0x70845e],[115,0x859176]] }
   ];
   var terrainGeo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
   terrainGeo.rotateX(-Math.PI / 2);
@@ -1343,7 +1454,7 @@
   }
   function lookNow() {
     if (arena === 0) return TIMES[tod];
-    return isBossRound(round) || arenaHold ? ARENAS[arena] : blendLook(arena, tod);
+    return isBossRound(round) || arenaHold || arena===4 ? ARENAS[arena] : blendLook(arena, tod);
   }
   function applyLook() {
     var L = lookNow(), i;
@@ -1365,6 +1476,7 @@
     // the volcano stands beyond the map at dusk and on the ice; for the lava field it comes right up to the rim
     placeVolcano();
     showWreckProps(n === 3);
+    showCoast(n===4);
     duskProps.visible = n === 0; // the landing pad, its buildings and spire, and the pylons in the hills: all placed against the dusk ground
     buildTerrain();
   }
@@ -1459,7 +1571,7 @@
   // the volcano grows and moves out with the arena, about the map's centre, so it keeps its shape and where its flank
   // meets the edge; the embers go with it. The far one beyond the dusk hills and the ice, the near one at the lava's rim.
   function placeVolcano() {
-    volcGroup.visible = embers.visible = arena !== 3;
+    volcGroup.visible = embers.visible = arena < 3;
     volcGroup.scale.setScalar(SCALE); embers.scale.setScalar(SCALE);
     volcGroup.position.copy(arena === 2 ? VOLC_NEAR : VOLC_FAR).multiplyScalar(SCALE); embers.position.copy(volcGroup.position);
   }
@@ -2067,6 +2179,7 @@
     }
   }
   function updateReadout() {
+    if(arena===4){readoutEl.innerHTML='Storm Coast<br>Free flight';return;}
     if(wreckCarrier && wreckCarrier.alive){
       readoutEl.innerHTML='Round '+round+'<br>Salvage carrier '+Math.ceil(100*wreckCarrier.hp/wreckCarrier.maxHp)+'% · vents '+wreckCarrier.parts.filter(function(p){return p.ventHp===0;}).length+'/3';
       updateWreckCarrierHud(wreckCarrier);
@@ -2582,7 +2695,8 @@
     noteEl.style.display = 'block';
   }
   function respawn(practiceRound) {
-    samPractice = practiceRound === 1 || practiceRound === 6 || practiceRound === 11 || practiceRound === 16 || practiceRound === 18 || practiceRound === 19 || practiceRound === 20;
+    coastPractice = practiceRound===21;
+    samPractice = coastPractice || practiceRound === 1 || practiceRound === 6 || practiceRound === 11 || practiceRound === 16 || practiceRound === 18 || practiceRound === 19 || practiceRound === 20;
     dead = false; deadT = 0; score = 0; tally = 0; chain = 0; paintScore();
     turretsDownTold = false;
     if (!samPractice) resetUpgrades();
@@ -2600,6 +2714,7 @@
       var p20=wreckPoint(WRECK_FRAME,-10,-90), c20=wreckCarrierCourse(0);
       shipPos.set(p20[0],71,p20[1]);yaw=Math.atan2(p20[0]-c20.x,p20[1]-c20.z);
     }
+    if(coastPractice){shipPos.set(39,19,20);yaw=Math.PI/2;}
     pitch = 0; bank = 0; speed = 24;
     basis();
     camera.position.copy(shipPos).addScaledVector(fwdV, -9.5).addScaledVector(upV, 2.6);
@@ -2608,7 +2723,8 @@
     crossEl.style.display = 'block';
     noteEl.style.display = 'none';
     startRound(samPractice ? practiceRound : 1);
-    if (samPractice) banner(practiceRound===20 ? 'Practice · Salvage Carrier · Destroy all three vents' : practiceRound===18 ? 'Practice · Salvage Stronghold · Round 18' : 'Practice · ' + CH_NAMES[arena] + ' · Round ' + round, 4);
+    if(coastPractice)banner('Storm Coast · Fly straight through the sea arch',5);
+    else if (samPractice) banner(practiceRound===20 ? 'Practice · Salvage Carrier · Destroy all three vents' : practiceRound===18 ? 'Practice · Salvage Stronghold · Round 18' : 'Practice · ' + CH_NAMES[arena] + ' · Round ' + round, 4);
     else banner('Round 1', 2.5);
     sfx('round');
     showHull();
@@ -3657,7 +3773,7 @@
     rain:  { p: 0.15, fogK: 1.3, veil: 0.4, dim: 0.75, fall: 1, wind: 0, bolts: false },
     storm: { p: 0.15, fogK: 1.5, veil: 0.6, dim: 0.6, fall: 1.6, wind: 1, bolts: true }
   };
-  var WX_NAMES = [{ fog: 'Fog', rain: 'Rain', storm: 'Storm' }, { fog: 'Fog', rain: 'Snow', storm: 'Blizzard' }, { fog: 'Smoke', rain: 'Ash', storm: 'Ash storm' }, { fog: 'Dust haze', rain: 'Falling dust', storm: 'Dust squall' }];
+  var WX_NAMES = [{ fog: 'Fog', rain: 'Rain', storm: 'Storm' }, { fog: 'Fog', rain: 'Snow', storm: 'Blizzard' }, { fog: 'Smoke', rain: 'Ash', storm: 'Ash storm' }, { fog: 'Dust haze', rain: 'Falling dust', storm: 'Dust squall' }, {fog:'Sea mist',rain:'Rain',storm:'Coastal storm'}];
   var WX_FOG = 0.0062, WX_GUST = 11, WX_DRIFT = 30;
   var wx = 'clear', wxForce = null, wxBase = { hemiK: 0.6, haze: new THREE.Color(), sky: new THREE.Color(1, 1, 1) };
   var wxHold = null; // the same weather every round, for the suites
@@ -3693,10 +3809,10 @@
       wxFall.push({ obj: pts, n: m, per: 1, speed: f[3], streak: false });
     });
   })();
-  function wxFaller() { return WX[wx].fall ? wxFall[Math.min(arena,2)] : null; } // the dusk world rains, the ice snows, the lava drops ash
+  function wxFaller() { return WX[wx].fall ? wxFall[arena===4?0:Math.min(arena,2)] : null; } // the dusk world rains, the ice snows, the lava drops ash
   // a new round's weather
   function wxStart(n) {
-    wx = wxPick(); wind.set(0, 0, 0); windAng = Math.random() * 6.283; gustT = 1 + Math.random() * 3; gustK = 0; boltT = 3 + Math.random() * 4; flash = 0; flashes2 = 0;
+    wx = arena===4?'storm':wxPick(); wind.set(0, 0, 0); windAng = Math.random() * 6.283; gustT = 1 + Math.random() * 3; gustK = 0; boltT = 3 + Math.random() * 4; flash = 0; flashes2 = 0;
     for (var i = 0; i < drones.length; i++) if (drones[i].off) drones[i].off.set(0, 0, 0);
     applyLook(); // the whole look again, with this weather on top: applying the weather alone would stack on the last
   }
@@ -3720,7 +3836,7 @@
   function wxApply() {
     var W = WX[wx], i;
     wxGlows(wx === 'fog');
-    scene.fog.density = (arena === 3 ? 0.00205 : WX_FOG) * W.fogK;
+    scene.fog.density = (arena === 4 ? 0.00208 : arena === 3 ? 0.00205 : WX_FOG) * W.fogK;
     wxBase.hemiK = hemi.intensity * W.dim; hemi.intensity = wxBase.hemiK; sun.intensity *= W.dim;
     wxBase.haze.copy(scene.fog.color);
     wxVeil.material.color.copy(scene.fog.color); wxVeil.material.opacity = W.veil; wxVeil.visible = W.veil > 0;
@@ -3828,8 +3944,10 @@
     resetWreckCarrier();
     round = n; roundLive = true; nextT = 0;
     if (n === 1) chOrder = []; // a new run draws a new order
-    var c = chapterOf(n), where = arenaForRound(n, chapterArena(c), arenaHold || chapterHold !== null);
-    var plan = activeRoundPlan = campaignRoundPlan(n, where, bossForce, arenaHold && arena !== where);
+    var coastalRun = coastPractice && n===21;
+    var c = chapterOf(n), where = coastalRun ? 4 : arenaForRound(n, chapterArena(c), arenaHold || chapterHold !== null);
+    var plan = activeRoundPlan = coastalRun ? coastFreeFlightPlan() : campaignRoundPlan(n, where, bossForce, arenaHold && arena !== where);
+    if(coastalRun)roundLive=false;
     var boss = plan.boss, kind = plan.bossKind;
     if (boss) { bossForce = null; if (CH_BOSS.indexOf(kind) !== where) { where = CH_BOSS.indexOf(kind); chapterForce(c, where); } }
     var fortChanged=showWreckStronghold((plan.wreckStronghold || plan.wreckCarrier) && where===3 && !arenaHold);
@@ -3904,7 +4022,7 @@
     clearChain();
     clearBombs();
     if(kind==='carrier')startWreckCarrier();
-    icReset(n);
+    icReset(coastalRun?0:n);
     wxStart(n); // after the landscape is settled, because what falls and what it is called depend on it
     updateReadout();
   }
@@ -3934,7 +4052,7 @@
   var look = { id: null, x: 0, y: 0 };
   var fireTouch = null;
   var yaw = 0, pitch = 0, bank = 0, speed = 24, cool = 0, gunSide = 1;
-  var inControl = false, samPractice = false;
+  var inControl = false, samPractice = false, coastPractice = false;
   var STICK_R = 52;
   var shipPos = new THREE.Vector3();
   var fwdV = new THREE.Vector3(), rightV = new THREE.Vector3(), upV = new THREE.Vector3();
@@ -3957,7 +4075,7 @@
     crossEl.style.display = 'block';
     if (isTouch) fireEl.style.display = 'flex';
     updateReadout();
-    banner('Round 1', 2.5);
+    banner(coastPractice?'Storm Coast · Free flight':'Round 1', 2.5);
     hullEl.style.display = 'block'; showHull();
     samEl.style.display = 'block'; // SAM
     setTimeout(function () { hintEl.classList.add('gone'); }, 6000);
@@ -6051,7 +6169,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-wreck-carrier-17', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-storm-coast-01', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
@@ -6089,7 +6207,7 @@
       devShow(false);
       var requested=Number(btn.dataset.mapRound);
       respawn(requested);
-      if(requested===20 && !inControl)takeControl();
+      if((requested===20 || requested===21) && !inControl)takeControl();
     });
   });
   document.getElementById('devCampaign').addEventListener('click', function () { devShow(false); respawn(); });
@@ -6179,10 +6297,10 @@
 
       speed += ((25 + f * 22) - speed) * (1 - Math.exp(-dt * 2.2));
       basis();
-      if(arena===3)wreckShipFrom.copy(shipPos);
+      if(arena>=3)wreckShipFrom.copy(shipPos);
       shipPos.addScaledVector(fwdV, speed * dt).addScaledVector(rightV, s * 15 * dt);
       // the storm's wind; never further out past the edge, where the ship is already turning itself home
-      if (wind.x || wind.z) { var wo = (shipPos.x * wind.x + shipPos.z * wind.z) / Math.max(1, dc); if (dc < EDGE * SCALE || wo < 0) shipPos.addScaledVector(wind, dt); }
+      if (wind.x || wind.z) { var wo = (shipPos.x * wind.x + shipPos.z * wind.z) / Math.max(1, dc); if (dc < EDGE * SCALE || wo < 0) shipPos.addScaledVector(wind, dt*(arena===4?coastExposure(shipPos.x,shipPos.z):1)); }
 
       var ground = Math.max(height(shipPos.x, shipPos.z), 0) + 1.7;
       if (shipPos.y < ground) { shipPos.y = ground; if (pitch < 0.08) pitch = Math.min(0.08, pitch + dt * 2.4); }
@@ -6191,6 +6309,7 @@
         if(wreckCarrier && wreckCarrier.alive)lifted=wreckLiftFlight(wreckShipFrom,shipPos,wreckCarrier.hulls)||lifted;
         if(lifted && pitch<0.08)pitch=Math.min(0.08,pitch+dt*2.4);
       }
+      if(arena===4 && wreckLiftFlight(wreckShipFrom,shipPos,coastSolids,heightCoast) && pitch<0.08)pitch=Math.min(0.08,pitch+dt*2.4);
       if (shipPos.y > 170) { shipPos.y = 170; if (pitch > 0) pitch = Math.max(0, pitch - dt * 2.4); }
 
       var yawRate = (yaw - yawBefore) / Math.max(dt, 0.001);
@@ -6204,7 +6323,9 @@
 
       tmp.copy(shipPos).addScaledVector(fwdV, -9.5).addScaledVector(upV, 2.6);
       if(arena===3 && (wreckBlocked(shipPos,tmp,0.15)||wreckCarrierBlocks(shipPos,tmp,0.15)))tmp.copy(shipPos).addScaledVector(fwdV,-1.4);
+      if(arena===4 && coastBlocked(shipPos,tmp,0.15))tmp.copy(shipPos).addScaledVector(fwdV,-1.4);
       camera.position.lerp(tmp, 1 - Math.exp(-dt * 11));
+      if(arena===4 && coastBlocked(shipPos,camera.position,0.12))camera.position.copy(tmp);
       if(arena===3 && (wreckBlocked(shipPos,camera.position,0.12)||wreckCarrierBlocks(shipPos,camera.position,0.12)))camera.position.copy(tmp);
       var cg = Math.max(height(camera.position.x, camera.position.z), 0) + 0.9;
       if (camera.position.y < cg) camera.position.y = cg;
@@ -6232,6 +6353,7 @@
     updateBursts(dt);
     updateFar(dt);
     updateWeather(dt);
+    if(arena===4)updateCoast(time);
     updateDogfight(dt);
     updateBoss(dt);
     updateInterceptors(dt);
