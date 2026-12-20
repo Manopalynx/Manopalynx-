@@ -461,3 +461,29 @@ assert.ok(evaluate(`
 `),'five specialist routes are separated and have both cover and attack windows');
 assert.ok(html.includes('if(plan.wreckStronghold && wreckFortActive && arena===3)inYard=installWreckStronghold(ground)'));
 console.log('PASS: 18 → 19 transition, five separate scavenger routes, and 64 targets without reactivating the stronghold');
+
+evaluate(`
+  var made=0;
+  function makeScavengerBody(){
+    made++;return {clone(){return {visible:false,getObjectByName(){return {scale:{setScalar(v){this.v=v;}}};}};}};
+  }
+  var scavengerModel=null;
+`+fn('setScavengerVisual')+fn('scavengerYaw'));
+assert.ok(evaluate(`
+  function visualRig(){return {body:{visible:true},ring:{visible:true},core:{visible:true,scale:{setScalar(){}}},
+    mesh:{rotation:{z:0},parts:[],add(x){this.parts.push(x);}}};}
+  var a=visualRig(),b=visualRig();
+  setScavengerVisual(a,true);setScavengerVisual(a,true);setScavengerVisual(b,true);
+  var separate=made===1 && a.mesh.parts.length===1 && b.mesh.parts.length===1 && a.scavengerLamp!==b.scavengerLamp;
+  var hides=a.scavengerShell.visible && !a.ring.visible && !a.core.visible && !a.body.visible;
+  setScavengerVisual(a,false);
+  separate&&hides&&!a.scavengerShell.visible&&a.ring.visible&&a.core.visible&&a.body.visible&&b.scavengerShell.visible
+`),'pooled drones restore their normal model and warning, and tug lights are independently animated');
+assert.ok(evaluate(`
+  WRECKS.slice(0,6).every(w=>[0,.7,1.6,2.8,4.1,5.9].every(a=>{
+    var p=scavengerPose(w,a),q=scavengerPose(w,a+.001);
+    var actual=Math.atan2(q[0]-p[0],q[2]-p[2]),yaw=scavengerYaw(w,a);
+    return Math.cos(actual-yaw)>.9999;
+  }))
+`),'the tug faces the actual course without altering its route');
+console.log('PASS: scavenger models remain separate from pooled ordinary drones and face the same routes');
