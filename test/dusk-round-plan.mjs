@@ -21,12 +21,14 @@ const context = createContext({
 });
 function evaluate(code) { return runInContext(code, context); }
 evaluate(['var activeRoundPlan = null;', 'function remaining() { return count; }',
-  ...['DUSK_OPENING_MIX','ICE_OPENING_MIX'].map(name=>html.match(new RegExp('^  var '+name+' = .*;$','m'))[0]),
+  ...['DUSK_OPENING_MIX','ICE_OPENING_MIX','LAVA_OPENING_MIX'].map(name=>html.match(new RegExp('^  var '+name+' = .*;$','m'))[0]),
   'function startRound(n) { moves.push(n); }', 'function isBossRound(n) { return n % 5 === 0; }',
   ...['campaignRoundPlan', 'checkRound', 'nextRound', 'choose'].map(fn)].join('\n'));
 
 const opening = [[1, 5, 5], [1, 8, 7], [2, 8, 8], [2, 10, 10]];
 const ice = [[2,10,13],[2,12,15],[3,13,17],[3,14,19]];
+const lava = [[3,16,20],[4,17,23],[4,19,26],[5,21,28]];
+assert.deepEqual(lava.map(mix=>mix.reduce((a,b)=>a+b)), [39,44,49,54]);
 evaluate(fn('iceBatteryCount'));
 for (const [i, mix] of ice.entries()) {
   assert.equal(mix.reduce((a,b)=>a+b), [25,29,33,36][i]);
@@ -39,10 +41,12 @@ for (let arena = 0; arena < 3; arena++) {
     const plan = evaluate('campaignRoundPlan(' + n + ', ' + arena + ', null)');
     const boss = n % 5 === 0;
     assert.deepEqual([plan.boss, plan.ships, plan.drones, plan.ground, plan.next, plan.bossKind],
-      [boss, ...(boss ? [0, 0, 0] : arena === 0 && n <= 4 ? opening[n - 1] : arena === 1 && n >= 6 && n <= 9 ? ice[n - 6] : [n, 5 * n, 5 * n]), n + 1, boss ? context.CH_BOSS[arena] : null]);
+      [boss, ...(boss ? [0, 0, 0] : arena === 0 && n <= 4 ? opening[n - 1] : arena === 1 && n >= 6 && n <= 9 ? ice[n - 6] : arena === 2 && n >= 11 && n <= 14 ? lava[n - 11] : [n, 5 * n, 5 * n]), n + 1, boss ? context.CH_BOSS[arena] : null]);
   }
 }
 assert.equal(evaluate('campaignRoundPlan(6, 1, null, true).iceOpening'), false);
+const heldLava = evaluate('campaignRoundPlan(11, 2, null, true)');
+assert.deepEqual([heldLava.ships, heldLava.drones, heldLava.ground], [11,55,55]);
 const held = evaluate('campaignRoundPlan(4, 0, null, true)');
 assert.deepEqual([held.ships, held.drones, held.ground], [4, 20, 20], 'held non-Dusk arena keeps its stock counts');
 assert.equal(evaluate("campaignRoundPlan(5, 0, 'walker').bossKind"), 'walker');
