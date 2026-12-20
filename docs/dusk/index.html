@@ -290,7 +290,7 @@
 <button type="button" class="sam" id="sam">Sam</button>
 <div class="dev" id="dev">
   <h2>Jump to map · practice</h2>
-  <div class="dev-snd" id="devMaps"><button type="button" class="dev-btn" data-map-round="1">Dusk Hills</button><button type="button" class="dev-btn" data-map-round="6">Ice Field</button><button type="button" class="dev-btn" data-map-round="11">Lava Field</button><button type="button" class="dev-btn" data-map-round="16">Wreck Field</button><button type="button" class="dev-btn" data-map-round="18">Salvage Stronghold</button><button type="button" class="dev-btn" id="devCampaign">Restart campaign</button></div>
+  <div class="dev-snd" id="devMaps"><button type="button" class="dev-btn" data-map-round="1">Dusk Hills</button><button type="button" class="dev-btn" data-map-round="6">Ice Field</button><button type="button" class="dev-btn" data-map-round="11">Lava Field</button><button type="button" class="dev-btn" data-map-round="16">Wreck Field</button><button type="button" class="dev-btn" data-map-round="18">Salvage Stronghold</button><button type="button" class="dev-btn" data-map-round="19">Wreck Sweep (R19)</button><button type="button" class="dev-btn" id="devCampaign">Restart campaign</button></div>
   <h2 style="margin-top:16px">Upgrades</h2><div class="dev-list" id="devList"></div>
   <h2>Sounds</h2><div class="dev-diag" id="devDiag"></div><div class="dev-snd" id="devSnd"></div>
   <div class="dev-foot"><button type="button" class="dev-btn" id="devWalker">Boss: walker</button><button type="button" class="dev-btn" id="devWall">Boss: ice wall</button><button type="button" class="dev-btn" id="devBoss">Boss: dreadnought</button><button type="button" class="dev-btn" id="devTime">Time: dusk</button><button type="button" class="dev-btn" id="devWx">Weather: clear</button><button type="button" class="dev-btn" id="devRaid">Send interceptors</button><button type="button" class="dev-btn" id="devClear">Clear round</button><button type="button" class="dev-btn" id="devClose">Close</button></div></div>
@@ -2527,14 +2527,14 @@
     noteEl.style.display = 'block';
   }
   function respawn(practiceRound) {
-    samPractice = practiceRound === 1 || practiceRound === 6 || practiceRound === 11 || practiceRound === 16 || practiceRound === 18;
+    samPractice = practiceRound === 1 || practiceRound === 6 || practiceRound === 11 || practiceRound === 16 || practiceRound === 18 || practiceRound === 19;
     dead = false; deadT = 0; score = 0; tally = 0; chain = 0; paintScore();
     turretsDownTold = false;
     if (!samPractice) resetUpgrades();
     hull = maxHull(); shield = samPractice ? maxShield() : 0; showShield();
     sinceHit = 99; chOrder = []; arenaHold = false; chapterHold = null; bossForce = null;
     picking = false; pickEl.style.display = 'none';
-    if (samPractice && practiceRound===16) shipPos.set(89, 29, 89);
+    if (samPractice && (practiceRound===16 || practiceRound===19)) shipPos.set(89, 29, 89);
     else shipPos.set(46, PAD_H + 30, 46);
     yaw = Math.atan2(shipPos.x, shipPos.z);
     if(samPractice && practiceRound===18){
@@ -2893,7 +2893,7 @@
   var CH_BOSS = ['dread', 'wall', 'walker'], CH_NAMES = ['The Dusk Hills', 'The Ice Field', 'The Lava Field', 'The Wreck Field'];
   var chOrder = [], chapterHold = null; // chapterHold: one arena for every chapter, for the suites
   function chapterOf(n) { return Math.floor((n - 1) / 5); }
-  function arenaForRound(n, campaignArena, held) { return n >= 16 && n <= 18 && !held ? 3 : campaignArena; }
+  function arenaForRound(n, campaignArena, held) { return n >= 16 && n <= 19 && !held ? 3 : campaignArena; }
   function chapterArena(c) {
     if (chapterHold !== null) return chapterHold;
     while (chOrder.length <= c) chOrder.push(0, 1, 2); // campaign order: Dusk, Ice, Lava
@@ -3732,7 +3732,8 @@
   // First visit to each tuned arena; later laps keep stock scaling.
   var DUSK_OPENING_MIX = [[1, 5, 5], [1, 8, 7], [2, 8, 8], [2, 10, 10]];
   var ICE_OPENING_MIX = [[2, 10, 13], [2, 12, 15], [3, 13, 17], [3, 14, 19]];
-  var WRECK_OPENING_MIX = [[5,24,29],[5,25,31],[5,26,32]];
+  var WRECK_OPENING_MIX = [[5,24,29],[5,25,31],[5,26,32],[5,28,31]];
+  var WRECK_SWEEP_HULLS = [0,1,2,4,5];
   var LAVA_OPENING_MIX = [[3, 16, 20], [4, 17, 23], [4, 19, 26], [5, 21, 28]];
   function iceBatteryCount(budget, index, camps) {
     if (!camps) return 0;
@@ -3741,7 +3742,7 @@
   function campaignRoundPlan(n, where, forcedBoss, otherArenaHeld) {
     var boss = isBossRound(n);
     var iceOpening = where === 1 && !otherArenaHeld && n >= 6 && n <= 9;
-    var wreckTrial = where === 3 && !otherArenaHeld && n >= 16 && n <= 18;
+    var wreckTrial = where === 3 && !otherArenaHeld && n >= 16 && n <= 19;
     var lavaOpening = where === 2 && !otherArenaHeld && n >= 11 && n <= 14;
     var mix = wreckTrial ? WRECK_OPENING_MIX[n - 16] : iceOpening ? ICE_OPENING_MIX[n - 6] : lavaOpening ? LAVA_OPENING_MIX[n - 11] : where === 0 && !otherArenaHeld && n >= 1 && n <= 4 ? DUSK_OPENING_MIX[n - 1] : null;
     return {
@@ -3753,7 +3754,8 @@
       iceOpening: iceOpening,
       wreckTrial: wreckTrial,
       wreckStronghold: wreckTrial && n===18,
-      endWreckPreview: wreckTrial && n===18,
+      wreckAftermath: wreckTrial && n===19,
+      endWreckPreview: wreckTrial && n===19,
       isCleared: function () { return remaining() === 0; },
       next: n + 1
     };
@@ -3767,7 +3769,7 @@
     var plan = activeRoundPlan = campaignRoundPlan(n, where, bossForce, arenaHold && arena !== where);
     var boss = plan.boss, kind = plan.bossKind;
     if (boss) { bossForce = null; if (CH_BOSS.indexOf(kind) !== where) { where = CH_BOSS.indexOf(kind); chapterForce(c, where); } }
-    var fortChanged=showWreckStronghold(plan.wreckStronghold && where===3 && !arenaHold);
+    var fortChanged=showWreckStronghold((plan.wreckStronghold || plan.wreckAftermath) && where===3 && !arenaHold);
     endWall(); wkTowersOff();
     if (walker && walker.on && !arenaHold) walkerOn(false);
     if (!arenaHold) {
@@ -3819,12 +3821,16 @@
         for (var q = -1; q <= 1 && inYard < plan.ground; q += 2) { setGround(ground[inYard], is.x + q * is.r * 0.35, is.z); inYard++; }
       });
     }
-    if(wreckFortActive && arena===3)inYard=installWreckStronghold(ground);
+    if(plan.wreckStronghold && wreckFortActive && arena===3)inYard=installWreckStronghold(ground);
     for (i = inYard; i < plan.ground; i++) placeGround(ground[i]);
     // the region's own: the last few of those just put down in the open become lancers on the ice, crawlers in the hills
     var own = arena >= 2 ? 0 : Math.min(plan.iceOpening && arena === 1 ? 1 : regionCount(n), plan.ground - inYard); // a boss round has no ordinary ground units, so none to turn
     for (i = 0; i < own; i++) { var og = ground[plan.ground - 1 - i]; setKindAt(og, arena === 1 ? 'lance' : 'crawl', og.pos.x, og.pos.z); }
-    if (plan.wreckTrial && arena === 3) for (i=0; i<3; i++) setScavenger(drones[plan.drones-1-i],WRECKS[i],i);
+    if (plan.wreckTrial && arena === 3) {
+      // Replace ordinary drone slots, not add targets. R19 sends five scavengers to separate cover routes.
+      var scavRuns=plan.wreckAftermath ? WRECK_SWEEP_HULLS : [0,1,2];
+      for (i=0; i<scavRuns.length; i++) setScavenger(drones[plan.drones-1-i],WRECKS[scavRuns[i]],i);
+    }
     emberReset(boss || arena !== 2 ? 0 : n);
     if (kind === 'dread') bossEscort(bossTier(n));
     if (kind === 'wall') startWall(bossTier(n));
@@ -5583,7 +5589,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-wreck-salvage-8', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-wreck-sweep-9', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
