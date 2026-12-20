@@ -153,3 +153,29 @@ assert.equal(context.round,1);
 assert.equal(context.samPractice,false);
 assert.equal(context.up.rapid,0);
 console.log('PASS: three Sam map entries, arena starts, retained upgrades, score isolation, campaign restart');
+
+evaluate([fn('iceBatteryPads'),fn('markIceTrialBattery'),fn('basesHeight'),fn('smooth'),fn('scaleOf')].join('\n'));
+const layout = facing => ({bases:[{guns:8,wallH:16},{x:0,z:0,guns:3,half:12,wallT:3,wallH:11,gate:7,floor:4,gx:facing,gz:0},{guns:3,wallH:11}]});
+const early=layout(1),later=layout(-1);
+Object.assign(context,{early,later});
+evaluate('markIceTrialBattery(early,1.5); markIceTrialBattery(later,scaleOf(2));');
+assert.equal(early.bases[0].wallH,16);
+assert.equal(early.bases[2].wallH,11);
+assert.ok(later.bases.every(b=>!b.openPads));
+assert.equal(early.bases[1].wallH,3);
+assert.deepEqual(Array.from(early.bases[1].openPads,p=>Array.from(p)),[[13.5,-9],[13.5,9],[-13.5,9]]);
+assert.equal(evaluate('basesHeight([early.bases[1]],13.5,9,4)'),9.5,'gun mount is raised with its terrain');
+assert.equal(evaluate('basesHeight([early.bases[1]],13.5,7.2,4)'),9.5);
+assert.equal(evaluate('basesHeight([early.bases[1]],0,13.5,4)'),7,'connecting wall stays low');
+assert.ok(evaluate(`
+  early.bases[1].openPads.every(function (p) {
+    var outward = Math.sign(p[0]);
+    for (var i=0; i<=40; i++) {
+      var t=i/40, x=p[0]+outward*(1-t)*24, y=13.5+(11.4-13.5)*t;
+      if (y<=basesHeight([early.bases[1]],x,p[1],4)) return false;
+    }
+    return true;
+  })
+`),'each gun has a clear outside shot line at modest height');
+assert.deepEqual(Array.from(evaluate('iceBatteryPads({half:12,wallT:3,gx:0,gz:-1})'),p=>Array.from(p)),[[-9,-13.5],[9,-13.5],[9,13.5]]);
+console.log('PASS: one Ice battery, three raised guns with open approach, large outpost unchanged');
