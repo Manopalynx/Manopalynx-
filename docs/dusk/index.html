@@ -290,7 +290,7 @@
 <button type="button" class="sam" id="sam">Sam</button>
 <div class="dev" id="dev">
   <h2>Jump to map · practice</h2>
-  <div class="dev-snd" id="devMaps"><button type="button" class="dev-btn" data-map-round="1">Dusk Hills</button><button type="button" class="dev-btn" data-map-round="6">Ice Field</button><button type="button" class="dev-btn" data-map-round="11">Lava Field</button><button type="button" class="dev-btn" data-map-round="16">Wreck Field</button><button type="button" class="dev-btn" data-map-round="18">Salvage Stronghold</button><button type="button" class="dev-btn" data-map-round="19">Wreck Sweep (R19)</button><button type="button" class="dev-btn" id="devCampaign">Restart campaign</button></div>
+  <div class="dev-snd" id="devMaps"><button type="button" class="dev-btn" data-map-round="1">Dusk Hills</button><button type="button" class="dev-btn" data-map-round="6">Ice Field</button><button type="button" class="dev-btn" data-map-round="11">Lava Field</button><button type="button" class="dev-btn" data-map-round="16">Wreck Field</button><button type="button" class="dev-btn" data-map-round="18">Salvage Stronghold</button><button type="button" class="dev-btn" data-map-round="19">Wreck Sweep (R19)</button><button type="button" class="dev-btn" data-map-round="20">Salvage Carrier (R20)</button><button type="button" class="dev-btn" id="devCampaign">Restart campaign</button></div>
   <h2 style="margin-top:16px">Upgrades</h2><div class="dev-list" id="devList"></div>
   <h2>Sounds</h2><div class="dev-diag" id="devDiag"></div><div class="dev-snd" id="devSnd"></div>
   <div class="dev-foot"><button type="button" class="dev-btn" id="devWalker">Boss: walker</button><button type="button" class="dev-btn" id="devWall">Boss: ice wall</button><button type="button" class="dev-btn" id="devBoss">Boss: dreadnought</button><button type="button" class="dev-btn" id="devTime">Time: dusk</button><button type="button" class="dev-btn" id="devWx">Weather: clear</button><button type="button" class="dev-btn" id="devRaid">Send interceptors</button><button type="button" class="dev-btn" id="devClear">Clear round</button><button type="button" class="dev-btn" id="devClose">Close</button></div></div>
@@ -774,47 +774,49 @@
   function height(x, z) { return arena === 1 ? heightIce(x, z) : arena === 2 ? heightLava(x, z) : arena === 3 ? heightWreck(x,z) : heightDusk(x, z); }
   var wreckProps, wreckSolids=[];
   // Intersect a swept segment with exactly the box used to draw the metal.
-  function wreckSolidHit(w,a,b,pad) {
+  function wreckSolidEnter(w,a,b,pad) {
     var ax=a.x-w.x, az=a.z-w.z, bx=b.x-w.x,bz=b.z-w.z;
     var x=ax*w.c+az*w.s,y=a.y-w.y,z=-ax*w.s+az*w.c;
     var dx=(bx-ax)*w.c+(bz-az)*w.s,dy=b.y-a.y,dz=-(bx-ax)*w.s+(bz-az)*w.c;
     var lo=0,hi=1;
     for(var n=0;n<3;n++){
       var q=n===0?x:n===1?y:z, v=n===0?dx:n===1?dy:dz, h=(n===0?w.u:n===1?w.h:w.v)+pad;
-      if(Math.abs(v)<0.00001){if(Math.abs(q)>h)return false;continue;}
+      if(Math.abs(v)<0.00001){if(Math.abs(q)>h)return Infinity;continue;}
       var t0=(-h-q)/v,t1=(h-q)/v;
       lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));
-      if(lo>hi)return false;
+      if(lo>hi)return Infinity;
     }
-    return true;
+    return lo;
   }
+  function wreckSolidHit(w,a,b,pad) { return wreckSolidEnter(w,a,b,pad)!==Infinity; }
   function wreckBlocked(a,b,pad) {
     for(var i=0;i<wreckSolids.length;i++)if(wreckSolidHit(wreckSolids[i],a,b,pad))return true;
     return false;
   }
   // Like terrain, move the ship over an obstruction without rewinding X/Z or spending its speed.
   // A low flight already under the hangar roof stays under it if the player pitches upward.
-  function wreckLiftFlight(a,b) {
+  function wreckLiftFlight(a,b,solids) {
+    solids=solids||wreckSolids;
     var pad=1.75, step=0.16, raised=false, floor=b.y;
-    for(var i=0;i<wreckSolids.length;i++){
-      var w=wreckSolids[i], low=w.y-w.h-pad-step;
+    for(var i=0;i<solids.length;i++){
+      var w=solids[i], low=w.y-w.h-pad-step;
       if(w.roof && a.y<=low+step && b.y>low && low>heightWreck(b.x,b.z)+2 &&
         wreckSolidHit(w,a,b,pad)){
         b.y=low;
       }
     }
     var high=b.y;
-    for(var i=0;i<wreckSolids.length;i++){
-      var w=wreckSolids[i];
+    for(var i=0;i<solids.length;i++){
+      var w=solids[i];
       if(wreckSolidHit(w,a,b,pad))high=Math.max(high,w.y+w.h+pad+step);
     }
     if(high>b.y){
       // The top of a low panel can still be inside the next piece. Clear the resulting stack.
       var p={x:a.x,y:high,z:a.z}, q={x:b.x,y:high,z:b.z};
-      for(var k=0;k<wreckSolids.length;k++){
+      for(var k=0;k<solids.length;k++){
         var next=high;
-        for(var i=0;i<wreckSolids.length;i++){
-          var w=wreckSolids[i];
+        for(var i=0;i<solids.length;i++){
+          var w=solids[i];
           if(wreckSolidHit(w,p,q,pad))next=Math.max(next,w.y+w.h+pad+step);
         }
         if(next===high)break;
@@ -2065,6 +2067,11 @@
     }
   }
   function updateReadout() {
+    if(wreckCarrier && wreckCarrier.alive){
+      var plates=wreckCarrier.parts.filter(function(p){return p.hp>0;}).length;
+      readoutEl.innerHTML='Round '+round+'<br>Salvage carrier '+Math.ceil(100*wreckCarrier.hp/wreckCarrier.maxHp)+'%<br>Armour '+plates+'/3';
+      return;
+    }
     if (bossF && bossF.gone <= 0) {
       // it names what stands between you and the kill: the generator while it lives, the hull after
       bossPct = Math.ceil(bossF.hp / bossF.maxHp * 100);
@@ -2574,7 +2581,7 @@
     noteEl.style.display = 'block';
   }
   function respawn(practiceRound) {
-    samPractice = practiceRound === 1 || practiceRound === 6 || practiceRound === 11 || practiceRound === 16 || practiceRound === 18 || practiceRound === 19;
+    samPractice = practiceRound === 1 || practiceRound === 6 || practiceRound === 11 || practiceRound === 16 || practiceRound === 18 || practiceRound === 19 || practiceRound === 20;
     dead = false; deadT = 0; score = 0; tally = 0; chain = 0; paintScore();
     turretsDownTold = false;
     if (!samPractice) resetUpgrades();
@@ -2588,6 +2595,10 @@
       var start=wreckPoint(WRECK_FRAME,12,-119), port=wreckPoint(WRECK_FORT_FRAME,0,0);
       shipPos.set(start[0],29,start[1]);yaw=Math.atan2(start[0]-port[0],start[1]-port[1]);
     }
+    if(samPractice && practiceRound===20){
+      var p20=wreckPoint(WRECK_FRAME,-10,-90), c20=wreckPoint(WRECK_FRAME,34,-211);
+      shipPos.set(p20[0],48,p20[1]);yaw=Math.atan2(p20[0]-c20[0],p20[1]-c20[1]);
+    }
     pitch = 0; bank = 0; speed = 24;
     basis();
     camera.position.copy(shipPos).addScaledVector(fwdV, -9.5).addScaledVector(upV, 2.6);
@@ -2596,7 +2607,7 @@
     crossEl.style.display = 'block';
     noteEl.style.display = 'none';
     startRound(samPractice ? practiceRound : 1);
-    if (samPractice) banner(practiceRound===18 ? 'Practice · Salvage Stronghold · Round 18' : 'Practice · ' + CH_NAMES[arena] + ' · Round ' + round, 4);
+    if (samPractice) banner(practiceRound===20 ? 'Practice · Salvage Carrier · Break an amber plate' : practiceRound===18 ? 'Practice · Salvage Stronghold · Round 18' : 'Practice · ' + CH_NAMES[arena] + ' · Round ' + round, 4);
     else banner('Round 1', 2.5);
     sfx('round');
     showHull();
@@ -2937,10 +2948,10 @@
   // the second boss on; never the same arena twice running. Each run draws its own order. (Before chapters, the boss
   // was drawn at random each time, and the ice and the lava existed only for their boss rounds.)
   // This step is the move only: every arena is still the size the dusk hills always were.
-  var CH_BOSS = ['dread', 'wall', 'walker'], CH_NAMES = ['The Dusk Hills', 'The Ice Field', 'The Lava Field', 'The Wreck Field'];
+  var CH_BOSS = ['dread', 'wall', 'walker', 'carrier'], CH_NAMES = ['The Dusk Hills', 'The Ice Field', 'The Lava Field', 'The Wreck Field'];
   var chOrder = [], chapterHold = null; // chapterHold: one arena for every chapter, for the suites
   function chapterOf(n) { return Math.floor((n - 1) / 5); }
-  function arenaForRound(n, campaignArena, held) { return n >= 16 && n <= 19 && !held ? 3 : campaignArena; }
+  function arenaForRound(n, campaignArena, held) { return n >= 16 && n <= 20 && !held ? 3 : campaignArena; }
   function chapterArena(c) {
     if (chapterHold !== null) return chapterHold;
     while (chOrder.length <= c) chOrder.push(0, 1, 2); // campaign order: Dusk, Ice, Lava
@@ -3591,7 +3602,7 @@
   function roundBanner() {
     var b = isBossRound(round);
     var wn = wxName(), ch = round % 5 === 1 ? 'Chapter ' + (chapterOf(round) + 1) + ' \u00b7 ' + CH_NAMES[arena] + ' \u2014 ' : ''; // a new chapter names its place
-    banner(ch + 'Round ' + round + (wn ? ' \u00b7 ' + wn : '') + (!b ? (iceCore && iceCore.alive && (round === 6 || round === 11 || iceCore.salvage) ? (iceCore.salvage ? ' · Salvage Stronghold · Take down the guns to expose the core' : ' · Take down the guns to expose the core') : '') : wallOn ? ' \u2014 The Ice Wall. Break its cracks to bring it down.' : walkF && walkF.gone <= 0 ? ' \u2014 The Walker. Shoot out its knees to bring it down.' : ' \u2014 Dreadnought. Destroy the shield generator at its core.'), b || ch ? 5 : 2.5);
+    banner(ch + 'Round ' + round + (wn ? ' \u00b7 ' + wn : '') + (!b ? (iceCore && iceCore.alive && (round === 6 || round === 11 || iceCore.salvage) ? (iceCore.salvage ? ' · Salvage Stronghold · Take down the guns to expose the core' : ' · Take down the guns to expose the core') : '') : wreckCarrier && wreckCarrier.alive ? ' · Salvage Carrier · Break the amber armour, then aim for the cyan vents' : wallOn ? ' \u2014 The Ice Wall. Break its cracks to bring it down.' : walkF && walkF.gone <= 0 ? ' \u2014 The Walker. Shoot out its knees to bring it down.' : ' \u2014 Dreadnought. Destroy the shield generator at its core.'), b || ch ? 5 : 2.5);
     sfx(b ? 'boss' : 'round');
   }
   function offerUpgrades() {
@@ -3765,6 +3776,7 @@
   try { best = parseInt(localStorage.getItem('small-world-best') || '0', 10) || 0; } catch (e) { best = 0; }
   function remaining() {
     var n = iceCore && iceCore.alive ? 1 : 0, i;
+    if (typeof wreckCarrier!=='undefined' && wreckCarrier && wreckCarrier.alive) return 1;
     if (wallOn) return wallStanding(); // the wall's guns rebuild, so they are never what is left to do: its sections are
     for (i = 0; i < drones.length; i++) if (drones[i].alive) n++;
     for (i = 0; i < ground.length; i++) if (ground[i].alive && !wkTowerGun(ground[i])) n++; // the walker's tower guns rebuild, so they are never what is left to do
@@ -3803,7 +3815,8 @@
       wreckTrial: wreckTrial,
       wreckStronghold: wreckTrial,
       wreckSweep: wreckTrial && n===19,
-      endWreckPreview: wreckTrial && n===19,
+      wreckCarrier: boss && where===3 && n===20 && (!forcedBoss || forcedBoss==='carrier'),
+      endWreckPreview: boss && where===3 && n===20 && (!forcedBoss || forcedBoss==='carrier'),
       isCleared: function () { return remaining() === 0; },
       next: n + 1
     };
@@ -3811,13 +3824,14 @@
   function startRound(n) {
     var i;
     resetIceOutpost();
+    resetWreckCarrier();
     round = n; roundLive = true; nextT = 0;
     if (n === 1) chOrder = []; // a new run draws a new order
     var c = chapterOf(n), where = arenaForRound(n, chapterArena(c), arenaHold || chapterHold !== null);
     var plan = activeRoundPlan = campaignRoundPlan(n, where, bossForce, arenaHold && arena !== where);
     var boss = plan.boss, kind = plan.bossKind;
     if (boss) { bossForce = null; if (CH_BOSS.indexOf(kind) !== where) { where = CH_BOSS.indexOf(kind); chapterForce(c, where); } }
-    var fortChanged=showWreckStronghold(plan.wreckStronghold && where===3 && !arenaHold);
+    var fortChanged=showWreckStronghold((plan.wreckStronghold || plan.wreckCarrier) && where===3 && !arenaHold);
     endWall(); wkTowersOff();
     if (walker && walker.on && !arenaHold) walkerOn(false);
     if (!arenaHold) {
@@ -3888,6 +3902,7 @@
     for (i = 0; i < seekers.length; i++) { seekers[i].life = 0; seekers[i].mesh.visible = false; }
     clearChain();
     clearBombs();
+    if(kind==='carrier')startWreckCarrier();
     icReset(n);
     wxStart(n); // after the landscape is settled, because what falls and what it is called depend on it
     updateReadout();
@@ -4211,6 +4226,200 @@
     updateReadout(); checkRound();
     return true;
   }
+  // Wreck Field boss. The three destructible armour slabs reveal large vents and land as traversable cover.
+  var wreckCarrier=null, WRECK_CARRIER_HP=520, WRECK_PLATE_HP=135;
+  // x,y,z then half extents, vent x,y,z, and the slab's landing position in Wreck coordinates.
+  var WRECK_CARRIER_PARTS=[
+    [-16.4,0,4,7.4,6.9,16.0,-11.5,1.5,4,-84,-186],
+    [16.4,0,4,7.4,6.9,16.0,11.5,1.5,4,83,-181],
+    [0,0,-26,14.7,6.1,5.4,0,1,-21,57,-266]
+  ];
+  function wreckCarrierLocal(r,x,y,z) {
+    var c=Math.cos(r.yaw), s=Math.sin(r.yaw);
+    return new THREE.Vector3(r.group.position.x+c*x+s*z,r.group.position.y+y,r.group.position.z-s*x+c*z);
+  }
+  function wreckCarrierShape(p,u,h,v,yaw) {
+    return {x:p.x,y:p.y,z:p.z,u:u,h:h,v:v,c:Math.cos(yaw),s:-Math.sin(yaw)};
+  }
+  function ensureWreckCarrier() {
+    if(wreckCarrier)return wreckCarrier;
+    var g=new THREE.Group(),amber=new THREE.MeshBasicMaterial({color:0xffbc58}),teal=new THREE.MeshBasicMaterial({color:0x65ffe3});
+    var dark=new THREE.MeshStandardMaterial({color:0x202c33,roughness:0.86});
+    var steel=new THREE.MeshStandardMaterial({color:0x59716c,roughness:0.79,metalness:0.22});
+    var iron=new THREE.MeshStandardMaterial({color:0x364f54,roughness:0.77,metalness:0.29});
+    var rust=new THREE.MeshStandardMaterial({color:0xb16d3e,roughness:0.85});
+    function box(parent,x,y,z,w,h,d,mat){
+      var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+      m.position.set(x,y,z);parent.add(m);return m;
+    }
+    box(g,0,0,0,18.4,10.2,45.6,dark);
+    box(g,0,4,8,17,4.5,34,iron);
+    box(g,0,-4,15,14.5,3.8,23,steel);
+    box(g,0,0,25,13,6.5,11,dark);
+    box(g,0,7,12,11,5.8,14,steel);
+    box(g,0,8.5,19.1,8.5,1.1,0.7,teal);
+    box(g,-4,12,11,1.1,7,1.3,rust);
+    box(g,5,12,9,0.75,6,1.05,steel);
+    box(g,-9.2,-2,-16,4.0,6.3,8.0,iron);
+    box(g,9.2,-2,-16,4.0,6.3,8.0,iron);
+    var lens=box(g,0,1,31,5.8,3.1,1.4,amber);
+    lens.material=amber.clone();
+    var r={group:g,lens:lens,alive:false,hulls:[],parts:[],hp:0,maxHp:WRECK_CARRIER_HP};
+    WRECK_CARRIER_PARTS.forEach(function(q,i){
+      var armour=new THREE.Group(),drop=new THREE.Group(),vent=new THREE.Group();
+      var dims=[q[3]*2,q[4]*2,q[5]*2],out=i===0?-1:1;
+      [armour,drop].forEach(function(parent){
+        box(parent,0,0,0,dims[0],dims[1],dims[2],i===1?iron:steel);
+        box(parent,0,q[4]-0.35,0,dims[0]*0.81,1.25,dims[2]*0.82,rust);
+        if(i<2){
+          box(parent,out*(q[3]+0.12),0,0,0.55,3.0,dims[2]*0.74,amber);
+          box(parent,out*(q[3]+0.46),0,0,0.48,1.0,dims[2]*0.62,dark);
+          box(parent,0,0,q[5]+0.24,dims[0]*0.72,2.45,0.62,amber);
+        }else box(parent,0,0,-q[5]-0.27,dims[0]*0.72,2.8,0.7,amber);
+      });
+      armour.position.set(q[0],q[1],q[2]);g.add(armour);
+      vent.position.set(q[6],q[7],q[8]);g.add(vent);vent.visible=false;
+      if(i<2){
+        box(vent,0,0,0,5.2,5.8,17.4,teal);
+        for(var v=-6;v<=6;v+=4)box(vent,out*2.8,0,v,0.63,5.8,0.52,dark);
+      }else{
+        box(vent,0,0,0,21.4,5.0,5.45,teal);
+        for(var v=-8;v<=8;v+=4)box(vent,v,0,-2.86,0.7,5.0,0.54,dark);
+      }
+      var warn=new THREE.Mesh(new THREE.RingGeometry(0.87,1,28),new THREE.MeshBasicMaterial({color:0xffaa50,transparent:true,opacity:0.74,side:THREE.DoubleSide,depthWrite:false}));
+      warn.rotation.x=-Math.PI/2;
+      var p={spec:q,armour:armour,vent:vent,drop:drop,mark:warn,hp:0,maxHp:WRECK_PLATE_HP,
+        armourPos:new THREE.Vector3(),ventPos:new THREE.Vector3(),from:new THREE.Vector3(),to:new THREE.Vector3(),state:0,t:0,collider:null};
+      drop.visible=warn.visible=false;scene.add(drop,warn);r.parts.push(p);
+    });
+    var geo=new THREE.BoxGeometry(0.78,0.78,5.1),boltMat=new THREE.MeshBasicMaterial({color:0xff9a62,fog:false});
+    for(var i=0;i<24;i++){
+      var m=new THREE.Mesh(geo,boltMat);m.visible=false;scene.add(m);
+      shots.push({mesh:m,vel:new THREE.Vector3(),prev:new THREE.Vector3(),life:0,kind:8,dmg:13,wreckShot:true});
+    }
+    g.visible=false;scene.add(g);wreckCarrier=r;
+    return r;
+  }
+  function resetWreckCarrier() {
+    var r=wreckCarrier;if(!r)return;
+    r.alive=false;r.group.visible=false;r.parts.forEach(function(p){
+      if(p.collider){var n=wreckSolids.indexOf(p.collider);if(n>=0)wreckSolids.splice(n,1);}
+      p.collider=null;p.state=0;p.mark.visible=false;p.drop.visible=false;
+    });
+    for(var i=0;i<shots.length;i++)if(shots[i].wreckShot){shots[i].life=0;shots[i].mesh.visible=false;}
+  }
+  function wreckCarrierPose(r,dt) {
+    r.age+=dt;
+    var wave=r.age*0.15,pt=wreckPoint(WRECK_FRAME,34+45*Math.sin(wave),-211+26*Math.sin(wave*0.79));
+    r.yaw=Math.PI/4+0.31*Math.sin(wave*0.75);
+    r.group.rotation.y=r.yaw;
+    r.group.position.set(pt[0],61+Math.sin(wave*1.2)*5,pt[1]);
+    r.hulls=[wreckCarrierShape(r.group.position,9.2,6.1,23,r.yaw)];
+    r.parts.forEach(function(p){
+      var q=p.spec;
+      p.armourPos.copy(wreckCarrierLocal(r,q[0],q[1],q[2]));
+      p.ventPos.copy(wreckCarrierLocal(r,q[6],q[7],q[8]));
+      if(p.hp>0)r.hulls.push(wreckCarrierShape(p.armourPos,q[3],q[4],q[5],r.yaw));
+    });
+  }
+  function startWreckCarrier() {
+    var r=ensureWreckCarrier();
+    r.alive=true;r.hp=r.maxHp;r.group.visible=true;r.age=0;r.cool=2.9;r.charge=0;
+    r.parts.forEach(function(p){p.hp=p.maxHp;p.state=0;p.armour.visible=true;p.vent.visible=false;});
+    wreckCarrierPose(r,0);
+  }
+  function wreckPlateDestination(spec) {
+    var center=wreckPoint(WRECK_FRAME,spec[9],spec[10]);
+    // Sit in the contours rather than hover on the highest corner; the trough itself remains untouched.
+    var floor=heightWreck(center[0],center[1]);
+    var soil=0;
+    for(var i=-1;i<=1;i+=2)for(var j=-1;j<=1;j+=2){
+      var c=wreckPoint(WRECK_FRAME,spec[9]+i*spec[3]*0.75,spec[10]+j*spec[5]*0.75);
+      soil+=heightWreck(c[0],c[1])*0.25;
+    }
+    return [center[0],Math.min(floor,soil)+spec[4]-0.9,center[1]];
+  }
+  function damageWreckPlate(r,p,dmg,at) {
+    p.hp=Math.max(0,p.hp-dmg);
+    if(p.hp>0){boom(at,false);return true;}
+    p.armour.visible=false;p.vent.visible=true;p.state=1;p.t=0;
+    p.from.copy(p.armourPos);p.drop.position.copy(p.from);p.drop.visible=true;p.drop.rotation.set(0,r.yaw,0);
+    var dest=wreckPlateDestination(p.spec);
+    p.to.set(dest[0],dest[1],dest[2]);p.startYaw=r.yaw;
+    p.mark.position.set(dest[0],heightWreck(dest[0],dest[2])+0.7,dest[2]);
+    p.mark.scale.setScalar(Math.max(p.spec[3],p.spec[5])+4);p.mark.visible=true;
+    wreckCarrierPose(r,0);
+    boom(p.from,true);sfx('capital',p.from);
+    banner('Armour off · Cyan vent open',2.4);updateReadout();
+    return true;
+  }
+  function hitWreckCarrierHull(dmg,at) {
+    var r=wreckCarrier;
+    if(!r||!r.alive)return false;
+    r.hp=Math.max(0,r.hp-dmg);boom(at,r.hp===0);
+    if(!r.hp){
+      r.alive=false;r.group.visible=false;r.hulls=[];
+      for(var i=0;i<shots.length;i++)if(shots[i].wreckShot){shots[i].life=0;shots[i].mesh.visible=false;}
+      for(var j=0;j<4;j++)boom(wreckCarrierLocal(r,j*7-10,0,j*13-20),true);
+      sfx('capital',r.group.position);salvage(15);addScore('boss');checkRound();
+    }
+    updateReadout();return true;
+  }
+  function strikeWreckCarrier(a,b,dmg) {
+    var r=wreckCarrier, first=wreckSolidEnter(r.hulls[0],a,b,0), choice=null,vent=false;
+    for(var i=0;i<r.parts.length;i++){
+      var p=r.parts[i], q=p.spec, ts;
+      if(p.hp>0)ts=wreckSolidEnter(wreckCarrierShape(p.armourPos,q[3],q[4],q[5],r.yaw),a,b,0);
+      else ts=wreckSolidEnter(wreckCarrierShape(p.ventPos,i<2?2.9:11.2,i<2?3.4:3.2,i<2?9.0:3.4,r.yaw),a,b,0);
+      if(ts<first){first=ts;choice=p;vent=p.hp<=0;}
+    }
+    if(choice)return vent ? hitWreckCarrierHull(dmg,a) : damageWreckPlate(r,choice,dmg,a);
+    if(first!==Infinity){boom(a,false);return true;}
+    return false;
+  }
+  function wreckCarrierBlocks(a,b,pad) {
+    return wreckCarrier && wreckCarrier.alive && wreckCarrier.hulls.some(function(w){return wreckSolidHit(w,a,b,pad);});
+  }
+  function wreckCarrierVolley(r) {
+    var from=wreckCarrierLocal(r,0,1,31.7);
+    if(!wreckCoverClear(from,shipPos))return;
+    var dir=shipPos.clone().sub(from).normalize(), n=r.hp<r.maxHp*0.42?5:3;
+    for(var j=0;j<n;j++){
+      var sh=shots.find(function(s){return s.wreckShot&&s.life<=0;});
+      if(!sh)break;
+      sh.mesh.position.copy(from);sh.prev.copy(from);
+      sh.vel.copy(dir).applyAxisAngle(new THREE.Vector3(0,1,0),(j-(n-1)/2)*0.115).multiplyScalar(89);
+      sh.mesh.lookAt(from.clone().add(sh.vel));sh.life=3.4;sh.mesh.visible=true;
+    }
+    sfx('flak',from);
+  }
+  function updateWreckCarrier(dt) {
+    var r=wreckCarrier;if(!r)return;
+    r.parts.forEach(function(p){
+      if(p.state!==1)return;
+      p.t=Math.min(1,p.t+dt/1.85);
+      var t=p.t,q=p.spec,travel=smooth(0,1,t);
+      p.drop.position.copy(p.from).lerp(p.to,travel);
+      p.drop.position.y=p.from.y+(p.to.y-p.from.y)*t*t+Math.sin(t*Math.PI)*10;
+      p.drop.rotation.set(Math.sin(t*Math.PI)*0.72,p.startYaw+(-Math.PI/4-p.startYaw)*travel,Math.sin(t*Math.PI)*0.42);
+      p.mark.material.opacity=0.42+0.32*Math.sin(t*Math.PI*5)*Math.sin(t*Math.PI*5);
+      if(t<1)return;
+      p.state=2;p.mark.visible=false;p.drop.position.copy(p.to);p.drop.rotation.set(0,-Math.PI/4,0);
+      p.collider=wreckCarrierShape(p.to,q[3],q[4],q[5],-Math.PI/4);wreckSolids.push(p.collider);
+      boom(p.to,true);sfx('capital',p.to);
+    });
+    if(!r.alive || !inControl || dead)return;
+    wreckCarrierPose(r,dt);
+    if(r.charge>0){
+      r.charge-=dt;
+      r.lens.material.color.set(r.charge>0.32 ? 0xffb660 : 0xffffff);
+      r.lens.scale.setScalar(1.1+0.34*Math.sin(r.charge*20)**2);
+      if(r.charge<=0){wreckCarrierVolley(r);r.cool=r.hp<r.maxHp*0.42?2.5:3.6;r.lens.scale.setScalar(1);r.lens.material.color.set(0xffbc58);}
+    }else{
+      r.cool-=dt;
+      if(r.cool<=0 && r.group.position.distanceToSquared(shipPos)<205*205){r.charge=1.12;sfx('charge',r.group.position);}
+    }
+  }
   function hitGround(g, dmg, at) {
     g.hp -= dmg; g.flash = 0.2; paintRing(g);
     if (g.hp <= 0) {
@@ -4230,6 +4439,7 @@
   // something travelling a -> b this frame: did it hit? k scales damage to small targets, hullK to capital hulls
   function strike(a, b, k, hullK) {
     if(arena===3 && wreckBlocked(a,b,0)){boom(a,false);return true;}
+    if(wreckCarrier && wreckCarrier.alive && strikeWreckCarrier(a,b,hullK*dmgMul()))return true;
     var j;
     for (j = 0; j < ics.length; j++) {
       if (ics[j].alive && segDist2(ics[j].pos, a, b) < 16) { hitInterceptor(ics[j], k * dmgMul(), a); return true; }
@@ -4285,6 +4495,7 @@
   var pkFrom, pkDir, pkCos, pkR2, pkRange, pkDistW, pkBest;
   var pkTmp = new THREE.Vector3(), pkPos = new THREE.Vector3();
   function aimPoint(k, o, f, out) {
+    if(k===7){if(!wreckCarrier || !wreckCarrier.alive)return false;out.copy(o.hp>0?o.armourPos:o.ventPos);return true;}
     if (k === 1) { if (!o.alive) return false; out.copy(o.mesh.position); return true; }
     if (k === 2) { if (!o.alive) return false; out.copy(o.pos); return true; }
     if (k === 3) { if (o.hp <= 0 || f.gone > 0 || f.dying > 0) return false; o.pivot.getWorldPosition(out); return true; } // a turret, or the dreadnought's generator: both have hp and a pivot
@@ -4309,6 +4520,7 @@
     // an interceptor inside the cone is taken ahead of anything else (Sam)
     for (i = 0; i < ics.length; i++) if (ics[i].alive) pkLook(4, ics[i], null, ics[i].pos);
     if (trk.k) return trk.k;
+    if(wreckCarrier && wreckCarrier.alive)wreckCarrier.parts.forEach(function(p){pkLook(7,p,null,p.hp>0?p.armourPos:p.ventPos);});
     for (i = 0; i < rushers.length; i++) if (rushers[i].alive) pkLook(6, rushers[i], null, rushers[i].pos);
     for (i = 0; i < drones.length; i++) if (drones[i].alive) pkLook(1, drones[i], null, drones[i].mesh.position);
     for (i = 0; i < ground.length; i++) if (ground[i].alive) pkLook(2, ground[i], null, ground[i].pos);
@@ -5259,6 +5471,7 @@
       d2 = fleet[i].ship.position.distanceToSquared(shipPos);
       if (d2 < best) { best = d2; tgt = fleet[i].ship.position; }
     }
+    if(wreckCarrier && wreckCarrier.alive)tgt=wreckCarrier.group.position;
     if (!tgt) return;
     // the target as the camera sees it: x right, y up, negative z ahead
     ptr.copy(tgt).sub(camera.position).applyQuaternion(qInv.copy(camera.quaternion).invert());
@@ -5637,7 +5850,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-wreck-strongholds-11', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-wreck-carrier-12', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
@@ -5673,7 +5886,9 @@
   document.getElementById('devMaps').querySelectorAll('[data-map-round]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       devShow(false);
-      respawn(Number(btn.dataset.mapRound));
+      var requested=Number(btn.dataset.mapRound);
+      respawn(requested);
+      if(requested===20 && !inControl)takeControl();
     });
   });
   document.getElementById('devCampaign').addEventListener('click', function () { devShow(false); respawn(); });
@@ -5681,6 +5896,7 @@
   document.getElementById('devClear').addEventListener('click', function () {
     var i;
     resetIceOutpost();
+    if(wreckCarrier && wreckCarrier.alive)hitWreckCarrierHull(wreckCarrier.hp,wreckCarrier.group.position);
     for (i = 0; i < drones.length; i++) { drones[i].alive = false; drones[i].mesh.visible = false; }
     for (i = 0; i < ground.length; i++) { ground[i].alive = false; ground[i].group.visible = false; ground[i].ring.visible = false; }
     for (i = 0; i < fleet.length; i++) if (fleet[i].gone <= 0) { fleet[i].gone = Infinity; fleet[i].dying = 0; fleet[i].ship.visible = false; }
@@ -5728,6 +5944,7 @@
     updateDrones(dt);
     updateGround(dt);
     updateIceStronghold(dt);
+    updateWreckCarrier(dt);
     updateWall(dt);
     updateWalker(dt);
     updateLavaBombs(dt);
@@ -5768,7 +5985,11 @@
 
       var ground = Math.max(height(shipPos.x, shipPos.z), 0) + 1.7;
       if (shipPos.y < ground) { shipPos.y = ground; if (pitch < 0.08) pitch = Math.min(0.08, pitch + dt * 2.4); }
-      if(arena===3 && wreckLiftFlight(wreckShipFrom,shipPos) && pitch<0.08) pitch=Math.min(0.08,pitch+dt*2.4);
+      if(arena===3){
+        var lifted=wreckLiftFlight(wreckShipFrom,shipPos);
+        if(wreckCarrier && wreckCarrier.alive)lifted=wreckLiftFlight(wreckShipFrom,shipPos,wreckCarrier.hulls)||lifted;
+        if(lifted && pitch<0.08)pitch=Math.min(0.08,pitch+dt*2.4);
+      }
       if (shipPos.y > 170) { shipPos.y = 170; if (pitch > 0) pitch = Math.max(0, pitch - dt * 2.4); }
 
       var yawRate = (yaw - yawBefore) / Math.max(dt, 0.001);
@@ -5781,9 +6002,9 @@
       player.rotation.set(pitch, yaw, bank);
 
       tmp.copy(shipPos).addScaledVector(fwdV, -9.5).addScaledVector(upV, 2.6);
-      if(arena===3 && wreckBlocked(shipPos,tmp,0.15))tmp.copy(shipPos).addScaledVector(fwdV,-1.4);
+      if(arena===3 && (wreckBlocked(shipPos,tmp,0.15)||wreckCarrierBlocks(shipPos,tmp,0.15)))tmp.copy(shipPos).addScaledVector(fwdV,-1.4);
       camera.position.lerp(tmp, 1 - Math.exp(-dt * 11));
-      if(arena===3 && wreckBlocked(shipPos,camera.position,0.12))camera.position.copy(tmp);
+      if(arena===3 && (wreckBlocked(shipPos,camera.position,0.12)||wreckCarrierBlocks(shipPos,camera.position,0.12)))camera.position.copy(tmp);
       var cg = Math.max(height(camera.position.x, camera.position.z), 0) + 0.9;
       if (camera.position.y < cg) camera.position.y = cg;
       camera.rotation.set(pitch, yaw, 0);
