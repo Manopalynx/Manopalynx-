@@ -2068,7 +2068,7 @@
   }
   function updateReadout() {
     if(wreckCarrier && wreckCarrier.alive){
-      readoutEl.innerHTML='Round '+round+'<br>Salvage carrier '+Math.ceil(100*wreckCarrier.hp/wreckCarrier.maxHp)+'%';
+      readoutEl.innerHTML='Round '+round+'<br>Salvage carrier '+Math.ceil(100*wreckCarrier.hp/wreckCarrier.maxHp)+'% · vents '+wreckCarrier.parts.filter(function(p){return p.ventHp===0;}).length+'/3';
       updateWreckCarrierHud(wreckCarrier);
       return;
     }
@@ -2608,7 +2608,7 @@
     crossEl.style.display = 'block';
     noteEl.style.display = 'none';
     startRound(samPractice ? practiceRound : 1);
-    if (samPractice) banner(practiceRound===20 ? 'Practice · Salvage Carrier · Break an amber plate' : practiceRound===18 ? 'Practice · Salvage Stronghold · Round 18' : 'Practice · ' + CH_NAMES[arena] + ' · Round ' + round, 4);
+    if (samPractice) banner(practiceRound===20 ? 'Practice · Salvage Carrier · Destroy all three vents' : practiceRound===18 ? 'Practice · Salvage Stronghold · Round 18' : 'Practice · ' + CH_NAMES[arena] + ' · Round ' + round, 4);
     else banner('Round 1', 2.5);
     sfx('round');
     showHull();
@@ -3603,7 +3603,7 @@
   function roundBanner() {
     var b = isBossRound(round);
     var wn = wxName(), ch = round % 5 === 1 ? 'Chapter ' + (chapterOf(round) + 1) + ' \u00b7 ' + CH_NAMES[arena] + ' \u2014 ' : ''; // a new chapter names its place
-    banner(ch + 'Round ' + round + (wn ? ' \u00b7 ' + wn : '') + (!b ? (iceCore && iceCore.alive && (round === 6 || round === 11 || iceCore.salvage) ? (iceCore.salvage ? ' · Salvage Stronghold · Take down the guns to expose the core' : ' · Take down the guns to expose the core') : '') : wreckCarrier && wreckCarrier.alive ? ' · Salvage Carrier · Break the amber armour, then aim for the cyan vents' : wallOn ? ' \u2014 The Ice Wall. Break its cracks to bring it down.' : walkF && walkF.gone <= 0 ? ' \u2014 The Walker. Shoot out its knees to bring it down.' : ' \u2014 Dreadnought. Destroy the shield generator at its core.'), b || ch ? 5 : 2.5);
+    banner(ch + 'Round ' + round + (wn ? ' \u00b7 ' + wn : '') + (!b ? (iceCore && iceCore.alive && (round === 6 || round === 11 || iceCore.salvage) ? (iceCore.salvage ? ' · Salvage Stronghold · Take down the guns to expose the core' : ' · Take down the guns to expose the core') : '') : wreckCarrier && wreckCarrier.alive ? ' · Salvage Carrier · Break the amber armour and destroy all three cyan vents' : wallOn ? ' \u2014 The Ice Wall. Break its cracks to bring it down.' : walkF && walkF.gone <= 0 ? ' \u2014 The Walker. Shoot out its knees to bring it down.' : ' \u2014 Dreadnought. Destroy the shield generator at its core.'), b || ch ? 5 : 2.5);
     sfx(b ? 'boss' : 'round');
   }
   function offerUpgrades() {
@@ -4228,7 +4228,7 @@
     return true;
   }
   // Wreck Field boss. The three destructible armour slabs reveal large vents and land as traversable cover.
-  var wreckCarrier=null, WRECK_CARRIER_HP=520, WRECK_PLATE_HP=135, WRECK_CARRIER_SCALE=1.75;
+  var wreckCarrier=null, WRECK_VENT_HP=360, WRECK_CARRIER_HP=3*WRECK_VENT_HP, WRECK_PLATE_HP=190, WRECK_CARRIER_SCALE=1.75;
   // x,y,z then half extents, vent x,y,z, and the slab's landing position in Wreck coordinates.
   var WRECK_CARRIER_PARTS=[
     [-16.4,0,4,7.4,6.9,16.0,-11.5,1.5,4,-84,-186],
@@ -4307,7 +4307,7 @@
     box(g,6,-6.3,-12,4.5,1.1,7.4,teal);
     WRECK_CARRIER_PARTS.forEach(function(q,i){
       var armour=new THREE.Group(),drop=new THREE.Group(),vent=new THREE.Group();
-      var dims=[q[3]*2,q[4]*2,q[5]*2],out=i===0?-1:1;
+      var dims=[q[3]*2,q[4]*2,q[5]*2],out=i===0?-1:1,ventMat=teal.clone();
       [armour,drop].forEach(function(parent){
         box(parent,0,0,0,dims[0],dims[1],dims[2],i===1?iron:steel);
         box(parent,0,q[4]-0.35,0,dims[0]*0.81,1.25,dims[2]*0.82,rust);
@@ -4320,16 +4320,16 @@
       armour.position.set(q[0],q[1],q[2]);g.add(armour);
       vent.position.set(q[6],q[7],q[8]);g.add(vent);vent.visible=false;
       if(i<2){
-        box(vent,0,0,0,5.2,5.8,17.4,teal);
+        box(vent,0,0,0,5.2,5.8,17.4,ventMat);
         for(var v=-6;v<=6;v+=4)box(vent,out*2.8,0,v,0.63,5.8,0.52,dark);
       }else{
-        box(vent,0,0,0,21.4,5.0,5.45,teal);
+        box(vent,0,0,0,21.4,5.0,5.45,ventMat);
         for(var v=-8;v<=8;v+=4)box(vent,v,0,-2.86,0.7,5.0,0.54,dark);
       }
       var warn=new THREE.Mesh(new THREE.RingGeometry(0.87,1,28),new THREE.MeshBasicMaterial({color:0xffaa50,transparent:true,opacity:0.74,side:THREE.DoubleSide,depthWrite:false}));
       warn.rotation.x=-Math.PI/2;
       var meter=makeRing(6);
-      var p={spec:q,armour:armour,vent:vent,drop:drop,mark:warn,hp:0,maxHp:WRECK_PLATE_HP,ring:meter.ring,segs:meter.segs,meter:-1,
+      var p={spec:q,armour:armour,vent:vent,drop:drop,mark:warn,hp:0,maxHp:WRECK_PLATE_HP,ventMat:ventMat,ventColor:ventMat.color.clone(),ventHp:WRECK_VENT_HP,ring:meter.ring,segs:meter.segs,meter:-1,
         armourPos:new THREE.Vector3(),ventPos:new THREE.Vector3(),from:new THREE.Vector3(),to:new THREE.Vector3(),state:0,t:0,collider:null};
       drop.scale.setScalar(WRECK_CARRIER_SCALE);drop.visible=warn.visible=false;scene.add(drop,warn);r.parts.push(p);
     });
@@ -4365,10 +4365,10 @@
   }
   function startWreckCarrier() {
     var r=ensureWreckCarrier();
-    r.alive=true;r.hp=r.maxHp;r.group.visible=true;r.age=0;r.cool=1.15;r.charge=0;r.fireN=0;r.beamHold=0;r.burst=0;r.burstT=0;r.port=2;
+    r.alive=true;r.hp=r.maxHp;r.group.visible=true;r.age=0;r.cool=0.7;r.charge=0;r.fireN=0;r.beamHold=0;r.burst=0;r.burstT=0;r.port=2;
     r.lamps.forEach(function(l){l.scale.setScalar(1);l.material.color.set(0xffbc58);});
-    r.parts.forEach(function(p){p.hp=p.maxHp;p.state=0;p.armour.visible=true;p.vent.visible=false;p.meter=-1;});
-    r.escortLaunched=0;r.escortT=3.4;
+    r.parts.forEach(function(p){p.hp=p.maxHp;p.ventHp=WRECK_VENT_HP;p.ventMat.color.copy(p.ventColor);p.state=0;p.armour.visible=true;p.vent.visible=false;p.meter=-1;});
+    r.escortLaunched=0;r.escortT=1.6;
     ensureDrones(4);
     wreckCarrierPose(r,0);updateWreckCarrierHud(r);
   }
@@ -4410,6 +4410,17 @@
     }
     updateReadout();return true;
   }
+  function hitWreckCarrierVent(r,p,dmg,at) {
+    // Each vent exposes one independent hull section. Overkill cannot spill into the other two.
+    if(p.ventHp<=0)return true;
+    var dealt=Math.min(p.ventHp,dmg);
+    p.ventHp-=dealt;
+    if(p.ventHp===0){
+      p.ventMat.color.set(0x263630);boom(p.ventPos,true);
+      if(r.hp>dealt)banner('Vent destroyed · Hit another side',2.0);
+    }
+    return hitWreckCarrierHull(dealt,at);
+  }
   function strikeWreckCarrier(a,b,dmg) {
     var r=wreckCarrier, first=wreckSolidEnter(r.hulls[0],a,b,0), choice=null,vent=false;
     for(var i=0;i<r.parts.length;i++){
@@ -4418,7 +4429,7 @@
       else ts=wreckSolidEnter(wreckCarrierSolid(r,p.ventPos,i<2?2.9:11.2,i<2?3.4:3.2,i<2?9.0:3.4),a,b,0);
       if(ts<first){first=ts;choice=p;vent=p.hp<=0;}
     }
-    if(choice)return vent ? hitWreckCarrierHull(dmg,a) : damageWreckPlate(r,choice,dmg,a);
+    if(choice)return vent ? hitWreckCarrierVent(r,choice,dmg,a) : damageWreckPlate(r,choice,dmg,a);
     if(first!==Infinity){boom(a,false);return true;}
     return false;
   }
@@ -4527,7 +4538,7 @@
       r.burstT-=dt;
       if(r.burstT<=0){
         wreckCarrierVolley(r);r.burst--;r.burstT=0.35;
-        if(!r.burst)r.cool=r.hp<r.maxHp*0.45?1.0:1.55;
+        if(!r.burst)r.cool=r.hp<r.maxHp*0.45?0.72:1.05;
       }
       return;
     }
@@ -4544,8 +4555,8 @@
         else{
           drawCarrierBeam(r,from,span,true);r.beamHold=0.19;
           r.tip.copy(from).addScaledVector(r.dir,span);
-          if(span>0&&segDist2(shipPos,from,r.tip)<26&&wreckCoverClear(from,shipPos))safelyDamageCarrierTarget(r.hp<r.maxHp*0.45?32:26);
-          sfx('lance',from);r.cool=r.hp<r.maxHp*0.45?1.15:1.75;
+          if(span>0&&segDist2(shipPos,from,r.tip)<26&&wreckCoverClear(from,shipPos))safelyDamageCarrierTarget(r.hp<r.maxHp*0.45?38:30);
+          sfx('lance',from);r.cool=r.hp<r.maxHp*0.45?0.8:1.15;
         }
       }else if(r.charge<=0){wreckCarrierVolley(r);r.burst=1;r.burstT=0.33;}
       if(r.charge<=0)r.lamps.forEach(function(l){l.scale.setScalar(1);l.material.color.set(0xffbc58);});
@@ -4633,7 +4644,7 @@
   var pkFrom, pkDir, pkCos, pkR2, pkRange, pkDistW, pkBest;
   var pkTmp = new THREE.Vector3(), pkPos = new THREE.Vector3();
   function aimPoint(k, o, f, out) {
-    if(k===7){if(!wreckCarrier || !wreckCarrier.alive)return false;out.copy(o.hp>0?o.armourPos:o.ventPos);return true;}
+    if(k===7){if(!wreckCarrier || !wreckCarrier.alive || o.ventHp<=0)return false;out.copy(o.hp>0?o.armourPos:o.ventPos);return true;}
     if (k === 1) { if (!o.alive) return false; out.copy(o.mesh.position); return true; }
     if (k === 2) { if (!o.alive) return false; out.copy(o.pos); return true; }
     if (k === 3) { if (o.hp <= 0 || f.gone > 0 || f.dying > 0) return false; o.pivot.getWorldPosition(out); return true; } // a turret, or the dreadnought's generator: both have hp and a pivot
@@ -4658,7 +4669,7 @@
     // an interceptor inside the cone is taken ahead of anything else (Sam)
     for (i = 0; i < ics.length; i++) if (ics[i].alive) pkLook(4, ics[i], null, ics[i].pos);
     if (trk.k) return trk.k;
-    if(wreckCarrier && wreckCarrier.alive)wreckCarrier.parts.forEach(function(p){pkLook(7,p,null,p.hp>0?p.armourPos:p.ventPos);});
+    if(wreckCarrier && wreckCarrier.alive)wreckCarrier.parts.forEach(function(p){if(p.ventHp>0)pkLook(7,p,null,p.hp>0?p.armourPos:p.ventPos);});
     for (i = 0; i < rushers.length; i++) if (rushers[i].alive) pkLook(6, rushers[i], null, rushers[i].pos);
     for (i = 0; i < drones.length; i++) if (drones[i].alive) pkLook(1, drones[i], null, drones[i].mesh.position);
     for (i = 0; i < ground.length; i++) if (ground[i].alive) pkLook(2, ground[i], null, ground[i].pos);
@@ -5988,7 +5999,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-wreck-carrier-14', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-wreck-carrier-15', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
