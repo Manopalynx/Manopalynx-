@@ -3040,7 +3040,7 @@
   function roundBanner() {
     var b = isBossRound(round);
     var wn = wxName(), ch = round % 5 === 1 ? 'Chapter ' + (chapterOf(round) + 1) + ' \u00b7 ' + CH_NAMES[arena] + ' \u2014 ' : ''; // a new chapter names its place
-    banner(ch + 'Round ' + round + (wn ? ' \u00b7 ' + wn : '') + (!b ? (round === 6 && iceCore && iceCore.alive ? ' · Turrets or the glowing outpost core' : '') : wallOn ? ' \u2014 The Ice Wall. Break its cracks to bring it down.' : walkF && walkF.gone <= 0 ? ' \u2014 The Walker. Shoot out its knees to bring it down.' : ' \u2014 Dreadnought. Destroy the shield generator at its core.'), b || ch ? 5 : 2.5);
+    banner(ch + 'Round ' + round + (wn ? ' \u00b7 ' + wn : '') + (!b ? (round === 6 && iceCore && iceCore.alive ? ' · Take down the guns to expose the core' : '') : wallOn ? ' \u2014 The Ice Wall. Break its cracks to bring it down.' : walkF && walkF.gone <= 0 ? ' \u2014 The Walker. Shoot out its knees to bring it down.' : ' \u2014 Dreadnought. Destroy the shield generator at its core.'), b || ch ? 5 : 2.5);
     sfx(b ? 'boss' : 'round');
   }
   function offerUpgrades() {
@@ -3213,7 +3213,7 @@
   var round = 1, roundLive = false, nextT = 0, bannerT = 0, best = 0;
   try { best = parseInt(localStorage.getItem('small-world-best') || '0', 10) || 0; } catch (e) { best = 0; }
   function remaining() {
-    var n = 0, i;
+    var n = iceCore && iceCore.alive ? 1 : 0, i;
     if (wallOn) return wallStanding(); // the wall's guns rebuild, so they are never what is left to do: its sections are
     for (i = 0; i < drones.length; i++) if (drones[i].alive) n++;
     for (i = 0; i < ground.length; i++) if (ground[i].alive && !wkTowerGun(ground[i])) n++; // the walker's tower guns rebuild, so they are never what is left to do
@@ -3479,7 +3479,7 @@
     updateReadout(); checkRound();
   }
   // First Ice chapter: the main outpost can be dismantled gun by gun, or disabled via its core.
-  var iceCore = null, icePowerLinks = [], ICE_CORE_HP = 10;
+  var iceCore = null, icePowerLinks = [], ICE_CORE_HP = 480;
   function resetIceOutpost() {
     hideIceCore();
     icePowerLinks.forEach(function (link) { link.mesh.visible = false; link.gun = null; });
@@ -3508,6 +3508,7 @@
   function hideIceCore() {
     if (!iceCore) return;
     iceCore.alive = false; iceCore.group.visible = false; iceCore.guns = [];
+    iceCore.ring.visible = false; iceCore.beam.visible = false;
   }
   function isIceTrialOutpost(n, where, base) {
     return where === 1 && n >= 6 && n <= 9 && base.guns === 8;
@@ -3528,13 +3529,18 @@
       var halo = new THREE.Mesh(new THREE.TorusGeometry(5.6, 0.28, 6, 20), mat);
       halo.position.y = 9; halo.rotation.x = Math.PI / 2; group.add(halo);
       scene.add(group);
-      iceCore = {group: group, pos: new THREE.Vector3(), guns: [], alive: false, hp: 0, mat: mat};
+      var meter = makeRing(12);
+      var beam = new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,10), new THREE.MeshBasicMaterial({color:0xff6d52,transparent:true,opacity:0.72,depthWrite:false}));
+      beam.visible = false; scene.add(beam);
+      iceCore = {group: group, pos: new THREE.Vector3(), guns: [], alive: false, hp: 0, maxHp: ICE_CORE_HP, mat: mat,
+        ring: meter.ring, segs: meter.segs, beam: beam, dir: new THREE.Vector3(), axis: new THREE.Vector3(0,1,0), end: new THREE.Vector3()};
     }
     var floor = height(o.x, o.z);
     iceCore.group.position.set(o.x, floor, o.z);
     iceCore.pos.set(o.x, floor + 10, o.z);
     iceCore.guns = guns; iceCore.base = o; iceCore.hp = ICE_CORE_HP; iceCore.alive = true;
     iceCore.mat.color.set(0x68fff3); iceCore.group.visible = true;
+    iceCore.healDelay = 0; iceCore.mode = 0; iceCore.timer = 4; iceCore.meter = -1;
     wireIceOutpost(o, guns, floor);
   }
   function iceCoreLineClear(a, b, p) {
@@ -3547,15 +3553,78 @@
     }
     return true;
   }
+  function iceCoreGunCount(core) {
+    return core.guns.reduce(function (n,g) { return n + (g.alive ? 1 : 0); }, 0);
+  }
+  function iceCoreRepair(core, dt, guns) {
+    core.healDelay = Math.max(0, core.healDelay - dt);
+    if (!core.healDelay && guns > 0) core.hp = Math.min(core.maxHp, core.hp + Math.min(8, guns) * dt);
+  }
+  function iceLanceRange(core, dist) {
+    for (var k = 2; k < dist; k += 2) {
+      var x = core.pos.x + core.dir.x*k, y = core.pos.y + core.dir.y*k, z = core.pos.z + core.dir.z*k;
+      if (y < Math.max(0,height(x,z))) return k - 2;
+    }
+    return dist;
+  }
+  function drawIceLance(core, length, width, color) {
+    core.beam.visible = length > 0;
+    core.beam.position.copy(core.pos).addScaledVector(core.dir,length/2);
+    core.beam.scale.set(width,length,width);
+    core.beam.quaternion.setFromUnitVectors(core.axis, core.dir);
+    core.beam.material.color.set(color);
+  }
+  function updateIceStronghold(dt) {
+    var c = iceCore;
+    if (!c || !c.alive || !roundLive || dead || !inControl) {
+      if (c) { c.ring.visible = false; c.beam.visible = false; }
+      return;
+    }
+    var d = c.pos.distanceTo(shipPos), guns = iceCoreGunCount(c);
+    iceCoreRepair(c, dt, guns);
+    c.ring.visible = d < 210;
+    if (c.ring.visible) {
+      c.ring.position.copy(c.pos); c.ring.position.y += 9;
+      c.ring.quaternion.copy(camera.quaternion); c.ring.scale.setScalar(1.55);
+      var m = Math.ceil(c.hp/c.maxHp*c.segs.length);
+      if (m !== c.meter) { c.meter = m; paintRing(c); }
+    }
+    c.timer -= dt;
+    if (c.mode === 0) {
+      if (c.timer > 0 || d > 185 || d < 6) return;
+      c.dir.copy(shipPos).sub(c.pos).normalize();
+      if (iceLanceRange(c,d) < d-3) { c.timer = 0.3; return; }
+      c.mode = 1; c.timer = 1.35; c.rayCheck = 0;
+    }
+    if (c.mode === 1) {
+      // The aim stops tracking before the bright warning and cannot turn during the shot.
+      if (c.timer > 0.48) c.dir.copy(shipPos).sub(c.pos).normalize();
+      c.rayCheck -= dt;
+      if (c.rayCheck <= 0 || c.timer <= 0) { c.rayLength = iceLanceRange(c,190); c.rayCheck = 0.08; }
+      var length = c.rayLength;
+      if (c.timer > 0) {
+        drawIceLance(c,length,c.timer > 0.48 ? 0.18 : 0.46,c.timer > 0.48 ? 0xffb365 : 0xff5635);
+      } else {
+        c.mode = 2; c.timer = 0.18;
+        drawIceLance(c,length,1.1,0xffdfb0);
+        c.end.copy(c.pos).addScaledVector(c.dir,length);
+        if (length > 0 && segDist2(shipPos,c.pos,c.end) < 30.25) damage(21);
+      }
+    } else if (c.mode === 2 && c.timer <= 0) {
+      c.beam.visible = false; c.mode = 0; c.timer = 6.1;
+    }
+  }
   function hitIceCore(dmg, at) {
     if (!iceCore || !iceCore.alive) return false;
-    iceCore.hp -= dmg;
+    iceCore.healDelay = 2.25;
+    iceCore.hp -= dmg * (iceCoreGunCount(iceCore) ? 1 : 2);
     if (iceCore.hp > 0) { iceCore.mat.color.set(iceCore.hp <= ICE_CORE_HP / 2 ? 0xff995c : 0xbafbf3); boom(at, false); return true; }
     var guns = iceCore.guns.slice(), pos = iceCore.pos;
     hideIceCore();
     dimIcePower(null);
     boom(pos, true);
     guns.forEach(function (g) { if (g.alive) hitGround(g, g.hp, g.pos); });
+    updateReadout(); checkRound();
     return true;
   }
   function hitGround(g, dmg, at) {
@@ -3564,7 +3633,7 @@
       salvage(4); addScore(g.kind === 'lance' ? 'lance' : g.kind === 'crawl' ? 'crawler' : 'ground'); g.alive = false; g.group.visible = false; g.ring.visible = false; chainBlast(g.pos, 1);
       boom(g.pos, true); if (wallOn) wallUnitDown(g); else if (wkTowerGun(g)) g.back = WK_TOWER_BACK;
       dimIcePower(g);
-      if (iceCore && iceCore.alive && iceCore.guns.indexOf(g) >= 0 && !iceCore.guns.some(function (gun) { return gun.alive; })) hideIceCore();
+      if (iceCore && iceCore.alive && iceCore.guns.indexOf(g) >= 0 && !iceCoreGunCount(iceCore)) banner('Core exposed · ×2 damage', 3);
       updateReadout(); checkRound();
     } else boom(at, false);
   }
@@ -3594,7 +3663,7 @@
       var out = iceCore.base.half + iceCore.base.wallT;
       if (coreInRange || segDist2(iceCore.pos, a, b) < 2 * out * out + 256) {
         if (!iceCoreLineClear(a, b, coreInRange ? iceCore.pos : b)) { boom(a, false); return true; }
-        if (coreInRange) return hitIceCore(k * dmgMul(), a);
+        if (coreInRange) return hitIceCore(hullK * dmgMul(), a);
       }
     }
     if (wallOn) {
@@ -4983,7 +5052,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-ice-outpost-2', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-ice-stronghold-1', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
@@ -5064,6 +5133,7 @@
     updateCapitals(dt);
     updateDrones(dt);
     updateGround(dt);
+    updateIceStronghold(dt);
     updateWall(dt);
     updateWalker(dt);
     updateLavaBombs(dt);
