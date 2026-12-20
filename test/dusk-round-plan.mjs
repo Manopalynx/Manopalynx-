@@ -254,9 +254,9 @@ assert.ok(evaluate(`
 
 assert.equal(evaluate('WRECK_DEBRIS.length'),18);
 assert.ok(evaluate('wreckGround(-159,145)+8<wreckGround(-98,145)'),'the off-axis basin changes the terrain silhouette');
-const object = class { constructor(...args){this.args=args;this.position={set(x,y,z){Object.assign(this,{x,y,z});},copy(){return this},addScaledVector(){return this}};this.quaternion={setFromUnitVectors(){}};this.rotation={set() {}};this.scale={set() {}};this.children=[];} add(m){this.children.push(m);} };
-Object.assign(context,{THREE:{Group:object,Mesh:object,MeshStandardMaterial:object,MeshBasicMaterial:object,DoubleSide:2,BoxGeometry:object,CylinderGeometry:object,CircleGeometry:object,RingGeometry:object,LatheGeometry:object,Vector2:object,Vector3:object},scene:new object()});
-evaluate('var wreckProps,wreckSolids=[];'+fn('makeWreckSkyline')+fn('showWreckProps')+fn('wreckSolidHit')+fn('wreckBlocked')+fn('wreckCoverClear')+fn('wreckLiftFlight')+'showWreckProps(true);');
+const object = class { moveTo(){} lineTo(){} closePath(){} constructor(...args){this.args=args;this.position={set(x,y,z){Object.assign(this,{x,y,z});},copy(){return this},addScaledVector(){return this}};this.quaternion={setFromUnitVectors(){}};this.rotation={set() {}};this.scale={set() {}};this.children=[];} add(m){this.children.push(m);} };
+Object.assign(context,{THREE:{Group:object,Mesh:object,MeshStandardMaterial:object,MeshBasicMaterial:object,DoubleSide:2,BoxGeometry:object,CylinderGeometry:object,CircleGeometry:object,RingGeometry:object,Shape:object,ExtrudeGeometry:object,LatheGeometry:object,Vector2:object,Vector3:object},scene:new object()});
+evaluate('var wreckProps,wreckSolids=[];'+fn('makeWreckSkyline')+fn('makeWreckHorizon')+fn('showWreckProps')+fn('wreckSolidHit')+fn('wreckBlocked')+fn('wreckCoverClear')+fn('wreckLiftFlight')+'showWreckProps(true);');
 assert.ok(evaluate('wreckProps.visible && wreckSolids.length>35'));
 assert.ok(evaluate('!wreckBlocked({x:89,y:29,z:89},{x:-56,y:29,z:-56},2)'),'straight approach and full hangar exit pass a ship-sized sweep');
 assert.ok(evaluate('wreckBlocked({x:-25,y:26,z:25},{x:28,y:26,z:-28},0)'),'port hull blocks a pursuer looking across the corridor');
@@ -367,3 +367,13 @@ assert.ok(evaluate(`
   })
 `),'all 30 paint marks lie on the full-length steel deck, clear of the terrain');
 console.log('PASS: exterior skyline remains out of collision range; all landing paint sits on steel');
+
+assert.ok(evaluate(`
+  var horizon=wreckProps.children[1];
+  horizon.children.length===3 && horizon.children.every(q=>{
+    var x=q.position.x,z=q.position.z;
+    var opposite=(x*525-z*449)/(Math.hypot(x,z)*Math.hypot(525,449));
+    return opposite<-0.83 && Math.hypot(x,z)>222*Math.sqrt(19/4)+180 && q.children.length>=4;
+  }) && wreckSolids.every(w=>Math.hypot(w.x,w.z)<420)
+`),'the three wreck clusters sit opposite the ring, clear of the playable perimeter and collision');
+console.log('PASS: opposite horizon wreck clusters are scenery only');
