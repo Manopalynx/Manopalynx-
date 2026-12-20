@@ -3258,6 +3258,7 @@
   // First visit to each tuned arena; later laps keep stock scaling.
   var DUSK_OPENING_MIX = [[1, 5, 5], [1, 8, 7], [2, 8, 8], [2, 10, 10]];
   var ICE_OPENING_MIX = [[2, 10, 13], [2, 12, 15], [3, 13, 17], [3, 14, 19]];
+  var LAVA_OPENING_MIX = [[3, 16, 20], [4, 17, 23], [4, 19, 26], [5, 21, 28]];
   function iceBatteryCount(budget, index, camps) {
     if (!camps) return 0;
     return Math.min(3, Math.floor(budget / camps) + (index < budget % camps ? 1 : 0));
@@ -3265,7 +3266,8 @@
   function campaignRoundPlan(n, where, forcedBoss, otherArenaHeld) {
     var boss = isBossRound(n);
     var iceOpening = where === 1 && !otherArenaHeld && n >= 6 && n <= 9;
-    var mix = iceOpening ? ICE_OPENING_MIX[n - 6] : where === 0 && !otherArenaHeld && n >= 1 && n <= 4 ? DUSK_OPENING_MIX[n - 1] : null;
+    var lavaOpening = where === 2 && !otherArenaHeld && n >= 11 && n <= 14;
+    var mix = iceOpening ? ICE_OPENING_MIX[n - 6] : lavaOpening ? LAVA_OPENING_MIX[n - 11] : where === 0 && !otherArenaHeld && n >= 1 && n <= 4 ? DUSK_OPENING_MIX[n - 1] : null;
     return {
       boss: boss,
       bossKind: boss ? forcedBoss || CH_BOSS[where] : null,
@@ -5096,7 +5098,7 @@
     }
     devEl.style.display = on ? 'flex' : 'none';
   }
-  var BUILD = 'jam-ice-progression-1', devDiag = document.getElementById('devDiag'), devTaps = 0;
+  var BUILD = 'jam-lava-progression-1', devDiag = document.getElementById('devDiag'), devTaps = 0;
   function devDiagPaint() {
     devDiag.textContent = 'build ' + BUILD + ' | audio: ' + (!AC ? 'not supported' : !actx ? 'not started' : actx.state) +
       (actx ? ' | clock ' + actx.currentTime.toFixed(1) + ' | ' + actx.sampleRate + ' Hz' : '') +
