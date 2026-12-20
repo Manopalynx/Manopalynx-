@@ -226,7 +226,7 @@ assert.ok(evaluate(`
 console.log('PASS: Lava core scope, core and gun sightlines, small batteries and later large fort preserved');
 
 Object.assign(context,{fbm:()=>0.5});
-evaluate([html.match(/^  var WRECKS = .*;$/m)[0],html.match(/^  var WRECK_DEBRIS = .*;$/m)[0],...['wreckPoint','wreckGround','wreckRelief','heightWreck','scavengerPose'].map(fn)].join('\n'));
+evaluate([html.match(/^  var WRECKS = .*;$/m)[0],html.match(/^  var WRECK_DEBRIS = .*;$/m)[0],html.match(/^  var WRECK_RIDGES = .*;$/m)[0],...['wreckPoint','wreckGround','wreckRelief','heightWreck','scavengerPose'].map(fn)].join('\n'));
 assert.ok(evaluate('wreckRelief(WRECKS,-115,65)-wreckRelief(WRECKS,-115,105)>25'));
 assert.ok(evaluate(`
   WRECKS.slice(0,3).every(function(w){
@@ -250,6 +250,33 @@ assert.ok(evaluate(`
     return [-8,0,8].every(function(o){return heightWreck(i+o,i-o)<14});
   })
 `),'the broken capital leaves a clear approach corridor from the practice spawn');
-assert.ok(evaluate('heightWreck(53,-27)>48 && heightWreck(-27,53)>40'));
+
 assert.equal(evaluate('WRECK_DEBRIS.length'),18);
 assert.ok(evaluate('wreckGround(-159,145)+8<wreckGround(-98,145)'),'the off-axis basin changes the terrain silhouette');
+const object = class { constructor(){this.position={set() {}};this.rotation={set() {}};this.children=[];} add(m){this.children.push(m);} };
+Object.assign(context,{THREE:{Group:object,Mesh:object,MeshStandardMaterial:object,MeshBasicMaterial:object,BoxGeometry:object,CylinderGeometry:object},scene:new object()});
+evaluate('var wreckProps,wreckSolids=[];'+fn('showWreckProps')+fn('wreckBlocked')+'showWreckProps(true);');
+assert.ok(evaluate('wreckProps.visible && wreckSolids.length>35'));
+assert.ok(evaluate('!wreckBlocked({x:89,y:29,z:89},{x:-56,y:29,z:-56},2)'),'straight approach and full hangar exit pass a ship-sized sweep');
+assert.ok(evaluate('wreckBlocked({x:-25,y:26,z:25},{x:28,y:26,z:-28},0)'),'port hull blocks a pursuer looking across the corridor');
+assert.ok(evaluate('wreckBlocked({x:22,y:29,z:22},{x:22,y:70,z:22},0)'),'the overhead structure stops a projectile from above');
+assert.ok(evaluate('!wreckBlocked({x:89,y:75,z:89},{x:-56,y:75,z:-56},0)'),'a high route can fly over the hull');
+assert.ok(evaluate('heightWreck(128,64)>34'),'the off-axis ridge provides tall terrain cover');
+assert.equal(evaluate('var meshes=wreckProps.children.length;showWreckProps(false);showWreckProps(true);wreckProps.children.length===meshes'),true);
+console.log('PASS: Wreck Field practice approach, ship-sized hangar clearance, roof and flank collision, open high route, and ridge cover');
+evaluate(`
+  function V(x,y,z){this.x=x||0;this.y=y||0;this.z=z||0;}
+  V.prototype.copy=function(v){this.x=v.x;this.y=v.y;this.z=v.z;return this;};
+  V.prototype.addScaledVector=function(v,s){this.x+=v.x*s;this.y+=v.y*s;this.z+=v.z*s;return this;};
+  V.prototype.add=function(v){return this.addScaledVector(v,1);};
+  V.prototype.distanceToSquared=function(v){return (this.x-v.x)**2+(this.y-v.y)**2+(this.z-v.z)**2;};
+  var wreckMissileFrom=new V(),gTmp=new V(),arena=3, inControl=true, dead=false, damageCount=0;
+  var warnOn=false,warnEl={style:{}},lockT=0,shipPos=new V(24,29,24);
+  function damage(){damageCount++;}function boom(){}function sfx(){}function height(){return 0;}
+  var missiles=[{life:4,age:0,dir:new V(0,-1,0),mesh:{position:new V(24,53,24),visible:true,lookAt(){}}}];
+  `+fn('updateMissiles'));
+assert.ok(evaluate('updateMissiles(0.06);missiles[0].life===0 && !missiles[0].mesh.visible && damageCount===0'),
+  'a real hostile missile update extinguishes the projectile on the rendered overhead metal');
+assert.ok(evaluate('missiles[0].life=4;missiles[0].age=0;missiles[0].mesh.visible=true;missiles[0].mesh.position=new V(24,32,24);updateMissiles(0.03);damageCount===1'),
+  'a missile with a clear path still hits normally');
+console.log('PASS: actual missile update hits the wreck, not the player; clear paths still deal damage');
